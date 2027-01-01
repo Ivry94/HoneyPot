@@ -121,5 +121,8 @@ les lit à la demande et n'enregistre rien.
    le certificat devant être monté dans le conteneur.
 3. Pare-feu : autoriser le leurre vers le collecteur, port 8500 seulement.
 
+**Sans nouveau flux**, si le leurre utilise déjà le relais d'annuaire : renseigner dans la config du relais
+`"collecteur": { "url", "tokenLecture", "caFile" }`, et côté leurre seulement `"sondes": { "relais": true }`.
+
 Si le leurre est exposé sur Internet, pesez ceci : sa compromission donnerait la lecture de ces sondes,
 donc d'adresses internes.

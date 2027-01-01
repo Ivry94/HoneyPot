@@ -39,7 +39,7 @@ import { chargerHabillages, listerHabillages } from './lib/habillages.js';
 import { iocCsv, stixBundle, blocklistTexte, ligneCef, envoyerSyslog } from './lib/diffusion.js';
 import { carteMondeSvg } from './lib/carte.js';
 import { grouperSessions } from './lib/sessions.js';
-import { sondesActives, lireSondes } from './lib/sondes-lecture.js';
+import { sondesActives, lireSondes, reglageSondes } from './lib/sondes-lecture.js';
 import { pousserCapture } from './lib/collecteur-client.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -898,7 +898,7 @@ async function handleAdmin(req, res, p) {
   journal.acces(qui);
 
   // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
-  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION, depot: depot(), sondes: sondesActives(cfg.sondes), ...A_PROPOS }), json);
+  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION, depot: depot(), sondes: sondesActives(reglageSondes(cfg)), ...A_PROPOS }), json);
   if (sub === '/api/nouveautes') return send(res, 200, JSON.stringify({ version: VERSION, versions: NOUVEAUTES }), json);
 
   // Flux temps réel : la console s'abonne ici (Server-Sent Events). Connexion longue, gérée à part de send().
@@ -912,7 +912,7 @@ async function handleAdmin(req, res, p) {
 
   // Sessions d'attaque : tentatives regroupées par IP et par rafale.
   // Sondes du réseau interne, lues à la demande au collecteur (jamais enregistrées ici).
-  if (sub === '/api/sondes') return send(res, 200, JSON.stringify(await lireSondes(cfg.sondes)), json);
+  if (sub === '/api/sondes') return send(res, 200, JSON.stringify(await lireSondes(reglageSondes(cfg))), json);
   if (sub === '/api/sessions') return send(res, 200, JSON.stringify({ sessions: grouperSessions(withRisk(store.all())) }), json);
 
   // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---

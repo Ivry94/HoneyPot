@@ -29,3 +29,24 @@ test('lecture des sondes : jeton dédié, sans découverte, sans identifiant', a
   assert.match((await lireSondes({ url, token: 'jeton-ingestion-essai' })).erreur, /404/);
   assert.equal((await lireSondes({ url: 'http://exemple.invalid', token: 'x' })).erreur, 'non configuré');
 });
+
+test('lecture par le relais : son jeton est exigé, le jeton de lecture reste chez lui', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rel-'));
+  const amont = (await import('node:http')).createServer((req, res) => {
+    const ok = req.headers['x-collecteur-lecture'] === 'jeton-de-lecture-essai';
+    res.writeHead(ok ? 200 : 404); res.end(JSON.stringify({ sondes: ok ? [{ portal: 'sonde:ssh' }] : [] }));
+  });
+  await new Promise((r) => amont.listen(0, '127.0.0.1', r));
+  const port = await portLibre();
+  const fichier = path.join(dir, 'config.json');
+  fs.writeFileSync(fichier, JSON.stringify({ port, host: '127.0.0.1', brokerToken: 'jeton-du-relais-essai', apm: { url: 'http://127.0.0.1:1' },
+    logFile: path.join(dir, 'j.log'), collecteur: { url: `http://127.0.0.1:${amont.address().port}`, tokenLecture: 'jeton-de-lecture-essai' } }));
+  const p = spawn(process.execPath, [path.join(RACINE, 'ad-broker', 'server.js')], { env: { ...process.env, BROKER_CONFIG: fichier } });
+  t.after(() => { p.kill(); amont.close(); });
+  const url = `http://127.0.0.1:${port}`;
+  await attendre(async () => (await fetch(url + '/healthz')).ok);
+  const cfg = { sondes: { relais: true }, adCheck: { brokerUrl: url, brokerToken: 'jeton-du-relais-essai' } };
+  const { reglageSondes } = await import('../lib/sondes-lecture.js');
+  assert.equal((await lireSondes(reglageSondes(cfg))).sondes[0].portal, 'sonde:ssh');
+  assert.match((await lireSondes({ ...reglageSondes(cfg), token: 'faux' })).erreur, /401/);
+});

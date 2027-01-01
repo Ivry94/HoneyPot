@@ -196,6 +196,35 @@ function send(res, status, obj) {
   res.end(b);
 }
 
+// --- Sondes du réseau interne (lecture seule, facultatif) --------------------
+// La console du honeypot les lit à travers ce relais : le flux est déjà ouvert, et le jeton de
+// lecture du collecteur reste ici, sur le réseau interne.
+const COLLECTEUR = cfg.collecteur || {};
+function lireSondes() {
+  return new Promise((resolve) => {
+    const echec = () => resolve({ status: 502, corps: { error: 'upstream' } });
+    let u, ca;
+    try {
+      u = new URL(String(COLLECTEUR.url).replace(/\/+$/, '') + '/api/sondes');
+      if (COLLECTEUR.caFile) ca = fs.readFileSync(path.resolve(__dirname, COLLECTEUR.caFile));
+    } catch { return echec(); }
+    const req = (u.protocol === 'http:' ? http : https).get(u, {
+      headers: { 'X-Collecteur-Lecture': COLLECTEUR.tokenLecture || '' }, timeout: 5000, ...(ca ? { ca } : {}),
+    }, (res) => {
+      let buf = '';
+      res.on('data', (c) => { buf += c; if (buf.length > 1e6) req.destroy(); });
+      res.on('end', () => {
+        try { if (res.statusCode === 200) return resolve({ status: 200, corps: { sondes: JSON.parse(buf).sondes || [] } }); }
+        catch { /* illisible */ }
+        echec();
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', echec);
+    req.on('close', echec);
+  });
+}
+
 // --- Routeur ----------------------------------------------------------------
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -206,6 +235,13 @@ async function handle(req, res) {
   if (!authorized(req)) {
     audit({ route: p, ip: peerIp(req), denied: 'unauthorized' });
     return send(res, 401, { error: 'unauthorized' });
+  }
+
+  // La console interroge toutes les 20 s : seuls les refus sont tracés (ci-dessus).
+  if (p === '/api/sondes' && req.method === 'GET') {
+    if (!COLLECTEUR.url) return send(res, 404, { error: 'not found' });
+    const r = await lireSondes();
+    return send(res, r.status, r.corps);
   }
 
   // Lookup : le compte existe-t-il dans l'AD ? (lecture seule, AUCUN risque de lockout)

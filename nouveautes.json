@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.1",
+    "date": "2027-01-01",
+    "nouveautes": [],
+    "ameliorations": ["Les sondes du réseau interne peuvent passer par le relais d’annuaire, sans ouvrir de nouveau flux"],
+    "corrections": []
+  },
+  {
     "version": "1.13.0",
     "date": "2027-01-01",
     "nouveautes": ["Rubrique « Réseau » : les connexions aux faux services du réseau interne, lues à la demande au collecteur, sans être enregistrées ni mêlées aux statistiques ou à la liste de blocage"],
