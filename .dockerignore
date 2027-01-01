@@ -5,6 +5,9 @@ data
 # config.json contient des secrets (mot de passe console, clés) : fourni au déploiement, jamais dans l'image.
 config.json
 capteur.config.json
+collecteur.config.json
+certs
+*.crt
 .env*
 pulldocker.ini
 CléAPI

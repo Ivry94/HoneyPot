@@ -85,9 +85,10 @@ test('un faux service TCP remonte une sonde au collecteur, sans mot de passe', a
 
   await new Promise((r) => setTimeout(r, 900)); // laisse le capteur ouvrir ses écoutes
 
-  // sonde : on se connecte au faux SSH et on envoie un peu de texte « sensible »
+  // sonde : on se connecte au faux SSH et on envoie un secret qui ne doit JAMAIS ressortir
+  const secret = 'motdepasse-ULTRASECRET-42';
   await new Promise((resolve) => {
-    const s = net.connect(portSsh, '127.0.0.1', () => { s.write('hello-SuperSecret\r\n'); });
+    const s = net.connect(portSsh, '127.0.0.1', () => { s.write('root\n' + secret + '\r\n'); });
     s.on('data', () => {}); s.on('error', () => {});
     setTimeout(() => { s.destroy(); resolve(); }, 300);
   });
@@ -99,7 +100,8 @@ test('un faux service TCP remonte une sonde au collecteur, sans mot de passe', a
   assert.equal(ev.instance, 'capteur-test');
   assert.equal(ev.corps.portal, 'sonde:ssh');
   assert.equal(ev.corps.ip, '127.0.0.1');
-  // le texte envoyé ne doit pas ressortir comme un secret : pas de champ mot de passe
+  // pas de champ mot de passe, ET le contenu brut reçu ne ressort nulle part
   assert.ok(!('password' in ev.corps) && !('passwordHash' in ev.corps));
+  assert.ok(!JSON.stringify(ev.corps).includes(secret), 'aucun octet brut reçu ne doit être stocké');
   assert.ok(JSON.stringify(ev.corps).length < 2000);
 });

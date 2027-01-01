@@ -41,8 +41,21 @@ n'est jamais indexée (`X-Robots-Tag: noindex`).
    COLLECTEUR_CONFIG=/chemin/collecteur.config.json COLLECTEUR_DATA=/chemin/data node collecteur.js
    ```
 
-   En Docker, servir le fichier de configuration, les certificats et un volume pour `dataDir` ; publier le
-   port (par défaut `8443`). Le collecteur n'a besoin d'aucune dépendance npm (Node ≥ 20).
+### En Docker (recommandé)
+
+Le collecteur réutilise la même image que le honeypot. Sur le serveur interne :
+
+```sh
+cp collecteur.config.example.json collecteur.config.json         # token, admin, path
+bash outils/creer-certificat-collecteur.sh collecteur.interne    # (+ IP) → certs/collecteur.*
+docker compose -f docker-compose.collecteur.yml up -d --build
+```
+
+Le compose publie le port `8443` (HTTPS), monte la configuration et le dossier `certs`, garde les
+captures dans le volume `collecteur-data`, tourne durci (rootfs en lecture seule, `cap_drop: ALL`,
+`no-new-privileges`) et surveille `/healthz`. Le certificat `certs/collecteur.crt` est à copier sur
+chaque capteur/leurre et déclaré dans leur champ `caFile` ; la clé `certs/collecteur.key` ne quitte
+jamais ce serveur. Aucune dépendance npm (Node ≥ 20).
 
 ### Réglages de configuration
 

@@ -23,7 +23,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BANNIERES, PORTS_DEFAUT, analyserLLMNR, analyserMDNS, analyserNBTNS, analyserSSDP, evenementSonde,
+  BANNIERES, PORTS_DEFAUT, analyserLLMNR, analyserMDNS, analyserNBTNS, analyserSSDP, evenementSonde, resumeOctets,
 } from './lib/sondes.js';
 import { pousserCapture, adresseCollecteurAdmise } from './lib/collecteur-client.js';
 
@@ -106,7 +106,8 @@ function lancerTcp(service, port) {
     sock.on('data', (d) => { if (recu.length < 256) recu = Buffer.concat([recu, d]).slice(0, 256); });
     const fin = () => {
       if (fait) return; fait = true;       // une seule remontée par connexion (bannière + timeout)
-      const detail = recu.length ? recu.toString('latin1') : '';
+      // JAMAIS le contenu brut reçu (il pourrait contenir un mot de passe) : seulement un résumé sûr.
+      const detail = resumeOctets(recu);
       signaler(evenementSonde({ service, ip, port, detail, canal: 'tcp' }));
       try { sock.destroy(); } catch { /* */ }
     };

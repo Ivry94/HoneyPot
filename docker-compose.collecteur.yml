@@ -1,0 +1,44 @@
+# Collecteur central — vue consolidée de plusieurs leurres/capteurs. À poser sur un SERVEUR INTERNE.
+# Réutilise la même image que le honeypot (elle contient collecteur.js) avec une autre commande.
+#
+# Déploiement :
+#   cp collecteur.config.example.json collecteur.config.json      # renseigner token, admin, path
+#   bash outils/creer-certificat-collecteur.sh <nom-ou-ip-du-collecteur>   # génère certs/collecteur.*
+#   docker compose -f docker-compose.collecteur.yml up -d --build
+#
+# Les capteurs et les leurres poussent ici en https (champ collecteur.url). Copier certs/collecteur.crt
+# sur chacun et le déclarer dans leur champ caFile (certificat auto-signé).
+services:
+  collecteur:
+    build: { context: . }
+    command: ["node", "collecteur.js"]
+    restart: always
+    ports:
+      - "${BIND:-0.0.0.0}:${PORT:-8443}:8443"
+    volumes:
+      # Secrets (jeton partagé, mot de passe console) : fournis sur le serveur, jamais dans l'image.
+      - ./collecteur.config.json:/app/collecteur.config.json:ro
+      # Certificat HTTPS (creer-certificat-collecteur.sh) : la clé ne quitte pas ce serveur.
+      - ./certs:/app/certs:ro
+      # Captures consolidées, persistantes.
+      - collecteur-data:/app/data/collecteur
+    # Durcissement : rootfs en lecture seule, aucun privilège, seules les captures sont inscriptibles.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    # Sonde /healthz en https ; certificat auto-signé accepté pour ce seul appel local.
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';fetch('https://127.0.0.1:'+(require('./collecteur.config.json').port||8443)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  collecteur-data:
