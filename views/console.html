@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Console des leurres, {{org}}</title>
+<style>
+/* Console des leurres. Une seule page, aucune ressource externe. Le rouge est réservé à ce qui exige une action. */
+:root{
+  color-scheme:light;
+  --fond:#F1F4F3; --surface:#FFFFFF; --creux:#E9EDEC; --encre:#17252D; --doux:#53646D; --trait:#D5DCDD; --trait-fort:#8C9BA2;
+  --accent:#0B5D70; --sur-accent:#FFFFFF; --accent-fond:#E2F0F2;
+  --alerte:#A8200F; --alerte-plein:#B42318; --sur-alerte:#FFFFFF; --alerte-fond:#FCECE9; --alerte-trait:#E9B4AC;
+  --attention:#7A4500; --attention-fond:#FFF3DC; --attention-trait:#E5C27A;
+  --bon:#1C6335;
+  --r-faible:#A9B4B9; --r-moyen:#DDA928; --r-eleve:#DC5F28; --r-critique:#9E1C14; --serie:#0B5D70;
+  --ombre:0 12px 40px rgba(23,37,45,.18);
+  --sans:system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","Roboto Mono",Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --fond:#0E1619; --surface:#162126; --creux:#1D2B31; --encre:#E6EDEF; --doux:#9CADB4; --trait:#2B3A41; --trait-fort:#5B6E76;
+    --accent:#74C8D9; --sur-accent:#062A33; --accent-fond:#173840;
+    --alerte:#FFA094; --alerte-plein:#D8453A; --sur-alerte:#FFFFFF; --alerte-fond:#3A1916; --alerte-trait:#7A2F28;
+    --attention:#F2C46B; --attention-fond:#33280F; --attention-trait:#6B5420;
+    --bon:#7FD39A;
+    --r-faible:#5E7079; --r-moyen:#F5CC5C; --r-eleve:#EE7F3E; --r-critique:#C9302A; --serie:#74C8D9;
+    --ombre:0 12px 40px rgba(0,0,0,.55);
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --fond:#0E1619; --surface:#162126; --creux:#1D2B31; --encre:#E6EDEF; --doux:#9CADB4; --trait:#2B3A41; --trait-fort:#5B6E76;
+  --accent:#74C8D9; --sur-accent:#062A33; --accent-fond:#173840;
+  --alerte:#FFA094; --alerte-plein:#D8453A; --sur-alerte:#FFFFFF; --alerte-fond:#3A1916; --alerte-trait:#7A2F28;
+  --attention:#F2C46B; --attention-fond:#33280F; --attention-trait:#6B5420;
+  --bon:#7FD39A;
+  --r-faible:#5E7079; --r-moyen:#F5CC5C; --r-eleve:#EE7F3E; --r-critique:#C9302A; --serie:#74C8D9;
+  --ombre:0 12px 40px rgba(0,0,0,.55);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fond);color:var(--encre);font:15px/1.5 var(--sans);overflow-wrap:anywhere}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-size:.93em}
+.doux{color:var(--doux)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Cadre : barre du haut et onglets du bas au téléphone, colonne à gauche sur grand écran */
+.entete{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;background:var(--surface);border-bottom:1px solid var(--trait)}
+.marque{min-width:0;flex:1;line-height:1.25}
+.marque b{display:block;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marque span{display:block;font-size:12px;color:var(--doux)}
+.outils{display:flex;align-items:center;gap:4px}
+.moi{display:none}
+.discret{background:none;border:1px solid transparent;border-radius:8px;min-height:40px;min-width:40px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:var(--doux);font-size:13px;text-decoration:none}
+.discret:hover{background:var(--creux);color:var(--encre)}
+.version{font-variant-numeric:tabular-nums;border-color:var(--trait)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--surface);border-top:1px solid var(--trait);padding-bottom:env(safe-area-inset-bottom)}
+.nav a,.nav button{flex:1;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;border:0;cursor:pointer;color:var(--doux);font-size:12px;text-decoration:none;position:relative}
+.nav a[aria-current]{color:var(--accent);font-weight:650}
+.nav a[aria-current]::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:3px;background:var(--accent);border-radius:0 0 3px 3px}
+.nav .second{display:none}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.pastille{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--alerte-plein);color:var(--sur-alerte);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.pastille.info{background:var(--accent);color:var(--sur-accent)}
+main{padding:20px 16px calc(96px + env(safe-area-inset-bottom));max-width:1120px;margin:0 auto}
+.vue>h1{font-size:24px;line-height:1.2;font-weight:650;letter-spacing:-.01em;margin-bottom:4px}
+.chapo{color:var(--doux);max-width:68ch;margin-bottom:20px}
+.pied{margin-top:32px;font-size:13px;color:var(--doux)}
+.pied .panne{color:var(--alerte);font-weight:600}
+
+@media (min-width:900px){
+  body{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+  .cadre{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--trait);padding:20px 12px 12px}
+  .entete{display:contents}
+  .marque{flex:none;order:1;padding:0 8px 20px}
+  .marque b{white-space:normal;font-size:16px}
+  .nav{order:2;position:static;flex-direction:column;border:0;gap:2px;padding:0}
+  .nav a,.nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:0 10px;border-radius:8px;font-size:14px}
+  .nav a:hover{background:var(--creux);color:var(--encre)}
+  .nav a[aria-current]{background:var(--accent-fond)}
+  .nav a[aria-current]::before{display:none}
+  .nav .second{display:flex}
+  .nav .plus{display:none}
+  .pastille{position:static;margin-left:auto}
+  .outils{order:3;margin-top:auto;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--trait)}
+  .moi{display:block;flex-basis:100%;font-size:13px;color:var(--doux);padding:0 8px 6px}
+  main{padding:32px 40px 64px;margin:0;width:100%}
+  .vue>h1{font-size:28px}
+}
+
+/* Éléments communs */
+.bloc{background:var(--surface);border:1px solid var(--trait);border-radius:10px;padding:16px}
+.bloc>h2,.titre2{font-size:16px;font-weight:650;margin-bottom:12px}
+.bouton{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--trait-fort);background:var(--surface);color:var(--encre);font-weight:600;font-size:15px;cursor:pointer;text-decoration:none}
+.bouton:hover{border-color:var(--accent)}
+.bouton.principal{background:var(--accent);border-color:var(--accent);color:var(--sur-accent)}
+.bouton.danger{background:var(--alerte-plein);border-color:var(--alerte-plein);color:var(--sur-alerte)}
+.bouton.petit{min-height:36px;padding:0 12px;font-size:14px}
+.bouton:disabled{opacity:.55;cursor:default}
+.lien{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:inherit}
+.rang{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pousse{margin-left:auto}
+.et{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12.5px;line-height:1.6;border:1px solid var(--trait);color:var(--doux);background:var(--surface);white-space:nowrap}
+.et.attention{border-color:var(--attention-trait);background:var(--attention-fond);color:var(--attention)}
+.et.alerte{border-color:var(--alerte-plein);background:var(--alerte-plein);color:var(--sur-alerte);font-weight:650}
+.et.bon{color:var(--bon)}
+.note{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--doux);white-space:nowrap}
+.note b{display:inline-block;min-width:34px;padding:2px 0;border-radius:6px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums;color:var(--encre);background:var(--creux);border-bottom:3px solid var(--r-faible)}
+.note.n-moyen b{border-color:var(--r-moyen)}
+.note.n-eleve b{border-color:var(--r-eleve)}
+.note.n-eleve{color:var(--attention);font-weight:600}
+.note.n-critique b{background:var(--alerte-plein);color:var(--sur-alerte);border-color:var(--alerte-plein)}
+.note.n-critique{color:var(--alerte);font-weight:650}
+.vide{padding:32px 16px;text-align:center;color:var(--doux)}
+.champ{display:block;margin-bottom:16px}
+.champ>.l{display:block;font-weight:600;margin-bottom:4px}
+.aide{display:block;font-size:13.5px;color:var(--doux);max-width:70ch}
+.champ .aide{margin-bottom:6px}
+.saisie{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--trait-fort);border-radius:8px;background:var(--surface);font-size:16px}
+.saisie:focus{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+.saisie[aria-invalid="true"]{border-color:var(--alerte-plein)}
+.erreur{color:var(--alerte);font-weight:600;font-size:14px}
+.inter{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}
+.inter input{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;border-radius:13px;background:var(--trait-fort);position:relative;margin:0;cursor:pointer;transition:background .15s}
+.inter input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--surface);transition:transform .15s}
+.inter input:checked{background:var(--accent)}
+.inter input:checked::after{transform:translateX(18px)}
+.inter .l{display:block;font-weight:600}
+.choix{display:flex;flex-wrap:wrap;gap:8px}
+.choix label{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--trait-fort);border-radius:8px;cursor:pointer;background:var(--surface)}
+.choix label:has(input:checked){border-color:var(--accent);background:var(--accent-fond);font-weight:600}
+.choix label:has(input:disabled){opacity:.55;cursor:default}
+.choix input{accent-color:var(--accent);width:18px;height:18px;margin:0}
+.kv{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 16px}
+.kv dt{color:var(--doux);font-size:13.5px;margin-top:10px}
+.kv dt:first-child{margin-top:0}
+@media (min-width:560px){.kv{grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:8px 16px}.kv dt{margin-top:0;padding-top:1px}}
+.puces li{padding-left:14px;text-indent:-14px}
+.puces li::before{content:"· "}
+
+/* Fenêtres */
+dialog{border:0;padding:0;color:var(--encre);background:var(--surface);box-shadow:var(--ombre);max-width:none;max-height:none}
+dialog::backdrop{background:rgba(10,18,22,.55)}
+.fenetre{width:min(520px,100vw);margin:auto auto 0;border-radius:14px 14px 0 0;max-height:92vh;overflow:auto}
+.fenetre .corps{padding:20px 16px calc(16px + env(safe-area-inset-bottom))}
+.fenetre h2{font-size:19px;font-weight:650;margin-bottom:8px;padding-right:40px}
+.fenetre .actions{display:flex;flex-wrap:wrap-reverse;gap:8px;justify-content:flex-end;margin-top:20px}
+.fenetre .actions .bouton{flex:1 1 140px}
+.fermer{position:absolute;top:8px;right:8px}
+.panneau{width:100vw;height:100dvh;margin:0 0 0 auto;overflow:auto}
+.panneau .tete{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;background:var(--surface);border-bottom:1px solid var(--trait)}
+.panneau .tete h2{font-size:16px;font-weight:650;flex:1;min-width:0}
+.panneau .corps{padding:16px 16px 40px}
+.panneau section{margin-top:24px}
+.panneau section>h3{font-size:15px;font-weight:650;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--trait)}
+@media (min-width:700px){
+  .fenetre{margin:auto;border-radius:14px}
+  .fenetre .corps{padding:24px}
+  .panneau{width:min(620px,92vw)}
+  .panneau .corps{padding:20px 24px 48px}
+}
+@media (prefers-reduced-motion:no-preference){
+  dialog[open]{animation:entree .18s ease-out}
+  @keyframes entree{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+#messages{position:fixed;z-index:50;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.message{pointer-events:auto;max-width:520px;padding:10px 14px;border-radius:8px;background:var(--encre);color:var(--fond);font-weight:600;box-shadow:var(--ombre)}
+.message.echec{background:var(--alerte-plein);color:var(--sur-alerte)}
+@media (min-width:900px){#messages{bottom:24px;left:256px}}
+
+/* Synthèse */
+.etat{margin:4px 0 24px}
+.etat h1{font-size:26px;line-height:1.2;font-weight:650;letter-spacing:-.015em;max-width:24ch}
+.etat p{color:var(--doux);margin-top:6px}
+.etat.urgent{border-left:6px solid var(--alerte-plein);padding-left:14px}
+.etat.urgent h1{color:var(--alerte)}
+@media (min-width:900px){.etat h1{font-size:34px}}
+.afaire{display:grid;gap:8px;margin-bottom:12px;max-width:760px}
+.afaire a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px;border-radius:10px;border:1px solid var(--alerte-trait);background:var(--alerte-fond);color:var(--encre);text-decoration:none}
+.afaire a:hover{border-color:var(--alerte-plein)}
+.afaire a.t2{background:var(--surface);border-color:var(--trait);border-left:5px solid var(--alerte-plein);padding-left:10px}
+.afaire .quoi{color:var(--alerte);font-weight:650}
+.afaire .qui{grid-column:1;font-weight:600}
+.afaire .geste{grid-column:1/-1;font-size:14px;color:var(--doux)}
+.afaire time{grid-row:1;grid-column:2;font-size:13px;color:var(--doux);white-space:nowrap}
+.grille{display:grid;gap:16px;margin-top:24px}
+.grille>*{min-width:0}
+@media (min-width:900px){.grille{grid-template-columns:repeat(6,minmax(0,1fr))}.g3{grid-column:span 3}.g4{grid-column:span 4}.g2{grid-column:span 2}}
+.chiffres{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.chiffres dt,.chiffres dd{padding:9px 0;border-top:1px solid var(--trait)}
+.chiffres dt:first-of-type,.chiffres dt:first-of-type+dd{border-top:0}
+.chiffres dt small{display:block;color:var(--doux);font-size:13px}
+.chiffres dd{padding-left:16px;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+.chiffres dd.fort{color:var(--alerte)}
+.graphe{position:relative}
+.graphe svg{display:block;width:100%;overflow:visible}
+.graphe text{fill:var(--doux);font-size:12px;font-family:var(--sans)}
+.bulle{position:absolute;z-index:2;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--encre);color:var(--fond);font-size:13px;white-space:nowrap;transform:translate(-50%,-100%)}
+details.table{margin-top:10px;font-size:14px}
+details.table summary{cursor:pointer;color:var(--doux);min-height:32px}
+details.table table{border-collapse:collapse;margin-top:6px}
+details.table td,details.table th{padding:2px 16px 2px 0;text-align:left;font-weight:400;font-variant-numeric:tabular-nums}
+.pile{display:flex;gap:2px;height:20px;margin-bottom:12px}
+.pile span{min-width:3px;border-radius:3px}
+.legende li{border-top:1px solid var(--trait)}
+.legende li:first-child{border-top:0}
+.legende button{display:grid;grid-template-columns:14px minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;min-height:40px;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.legende button:hover .nom{text-decoration:underline}
+.legende i{width:14px;height:14px;border-radius:3px}
+.legende .v{font-variant-numeric:tabular-nums;font-weight:650}
+.legende .p{font-variant-numeric:tabular-nums;color:var(--doux);font-size:13px;min-width:38px;text-align:right}
+.tete-bloc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.tete-bloc h2{font-size:16px;font-weight:650;flex:1 1 180px}
+.bascule{display:inline-flex;border:1px solid var(--trait-fort);border-radius:8px;overflow:hidden}
+.bascule button{background:none;border:0;min-height:36px;padding:0 10px;font-size:13px;cursor:pointer;color:var(--doux)}
+.bascule button[aria-pressed="true"]{background:var(--accent-fond);color:var(--accent);font-weight:650}
+.classement li{padding:6px 0}
+.classement .rg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:baseline}
+.classement .nom{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.classement button.nom{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.classement button.nom:hover{text-decoration:underline}
+.classement .v{font-variant-numeric:tabular-nums;font-weight:600}
+.classement .barre{height:6px;border-radius:0 3px 3px 0;background:var(--serie);margin-top:4px;min-width:3px}
+
+/* Tentatives */
+.recherche{position:relative;flex:1 1 200px}
+.recherche .ic{position:absolute;left:12px;top:11px;color:var(--doux)}
+.recherche input{padding-left:42px}
+.filtres{display:grid;gap:8px;margin-top:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.filtres .coches{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.coche{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--trait-fort);background:var(--surface);cursor:pointer;font-size:14px}
+.coche[aria-pressed="true"]{background:var(--accent-fond);border-color:var(--accent);color:var(--accent);font-weight:650}
+@media (min-width:900px){.filtres{grid-template-columns:repeat(3,minmax(0,220px))}#btnFiltres{display:none}}
+.compte{margin:16px 0 8px;font-size:14px;color:var(--doux)}
+#nouvelles{position:sticky;top:64px;z-index:3;display:flex;margin:0 auto 8px;box-shadow:var(--ombre)}
+@media (min-width:900px){#nouvelles{top:12px}}
+.liste{display:grid;gap:8px}
+.carte{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;border:1px solid var(--trait);border-radius:10px;background:var(--surface);color:var(--encre);text-decoration:none}
+.carte:hover{border-color:var(--accent)}
+.carte.urgent{border-left:5px solid var(--alerte-plein);padding-left:10px}
+.carte time{font-size:13px;color:var(--doux);white-space:nowrap;text-align:right}
+.carte .qui{grid-column:1/-1;font-weight:650;font-size:16px}
+.carte .qui small{display:block;font-weight:400;font-size:13px;color:var(--doux)}
+.carte .src{grid-column:1/-1;font-size:14px;color:var(--doux)}
+.carte .sig{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.carte .sig:empty{display:none}
+@media (min-width:1100px){
+  .carte{grid-template-columns:112px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.5fr) 84px;align-items:center;gap:6px 16px;padding:10px 14px}
+  .carte .qui,.carte .src,.carte .sig{grid-column:auto}
+  .carte .qui{font-size:15px}
+  .carte .sig:empty{display:flex}
+  .carte time{order:5}
+}
+.verdict{padding:12px 14px;border-radius:10px;background:var(--creux);margin-top:12px}
+.verdict.urgent{background:var(--alerte-fond);border:1px solid var(--alerte-trait)}
+.verdict.urgent b{color:var(--alerte)}
+.raisons li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--trait)}
+.raisons li:first-child{border-top:0}
+.raisons .pts{font-weight:650;font-variant-numeric:tabular-nums;text-align:right;color:var(--doux)}
+.secret{display:inline-block;padding:1px 6px;border-radius:5px;background:var(--creux);font-family:var(--mono);font-size:.93em;white-space:pre-wrap}
+.fuites{border-collapse:collapse;width:100%;font-size:14px}
+.fuites td{padding:4px 12px 4px 0;border-top:1px solid var(--trait);vertical-align:top}
+
+/* Canaris, comptes, journal, mise à jour */
+.fiches{display:grid;gap:8px;margin-top:16px;max-width:760px}
+.fiches>li{background:var(--surface);border:1px solid var(--trait);border-radius:10px;padding:14px}
+.fiches .haut{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
+.fiches .haut b{flex:1;font-size:16px;min-width:0}
+.jl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--trait)}
+.jl:first-child{border-top:0}
+.jl.refus{border-left:5px solid var(--alerte-plein);padding-left:10px;padding-right:10px;background:var(--alerte-fond)}
+.jl .act{font-weight:650}
+.jl time{font-size:13px;color:var(--doux);white-space:nowrap}
+.jl .par,.jl .det{grid-column:1/-1;font-size:14px}
+.jl .par{color:var(--doux)}
+
+/* Paramètres */
+.sommaire{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;margin-bottom:8px;scrollbar-width:none}
+.sommaire a{flex:none;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:18px;border:1px solid var(--trait);background:var(--surface);color:var(--encre);text-decoration:none;font-size:14px}
+.reglages{max-width:760px}
+.reglages .bloc{margin-bottom:16px;scroll-margin-top:72px}
+.reglages .bloc>h2{font-size:18px}
+.reglages .bloc>.aide{margin-bottom:12px}
+.reglages h3{font-size:15px;font-weight:650;margin:20px 0 4px;padding-top:16px;border-top:1px solid var(--trait)}
+.avis{padding:10px 12px;border-radius:8px;background:var(--attention-fond);border:1px solid var(--attention-trait);color:var(--attention);font-size:14px;margin:8px 0}
+.reglages .risque{border:1px solid var(--alerte-trait);border-radius:10px;padding:4px 12px 0;margin-top:12px}
+.effacer{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;color:var(--doux);cursor:pointer}
+.effacer input{width:18px;height:18px;accent-color:var(--alerte-plein);margin:0}
+.duo{display:grid;gap:0 16px}
+@media (min-width:560px){.duo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#enreg{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:4;max-width:760px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--accent);box-shadow:var(--ombre)}
+#enreg .txt{flex:1 1 160px;font-weight:600}
+#enreg .txt.erreur{flex-basis:100%;font-size:15px}
+#enreg{justify-content:flex-end}
+@media (min-width:900px){#enreg{bottom:16px}}
+</style>
+</head>
+<body>
+<div class="cadre">
+  <header class="entete">
+    <div class="marque"><b id="org">{{org}}</b><span>Console des leurres</span></div>
+    <div class="outils">
+      <span class="moi" id="moi"></span>
+      <button type="button" class="discret version" id="btnVersion" aria-haspopup="dialog" title="Voir les nouveautés">version</button>
+      <a class="discret version" id="lienGuide" href="https://github.com/Ivry94/HoneyPot/blob/main/docs/GUIDE.md" target="_blank" rel="noopener noreferrer" title="Ouvrir le guide dans un nouvel onglet">Guide</a>
+      <button type="button" class="discret" id="btnTheme" aria-label="Changer de thème"></button>
+    </div>
+  </header>
+  <nav class="nav" id="nav" aria-label="Rubriques"></nav>
+</div>
+<main id="contenu">
+  <noscript><p>Cette console a besoin de JavaScript.</p></noscript>
+  <section class="vue" id="vue-synthese" hidden aria-label="Synthèse">
+    <div id="sEtat"></div>
+    <div class="afaire" id="sAfaire"></div>
+    <p class="doux" id="sVus"></p>
+    <div class="grille">
+      <section class="bloc g4"><h2>Tentatives par jour</h2><div class="graphe" id="sJours"></div></section>
+      <section class="bloc g2"><h2>Niveaux de risque</h2><div id="sRisque"></div></section>
+      <section class="bloc g3"><h2>En chiffres</h2><dl class="chiffres" id="sChiffres"></dl></section>
+      <section class="bloc g3"><h2>Pays d’origine</h2><div id="sPays"></div></section>
+      <section class="bloc g3" id="sIdent"></section>
+      <section class="bloc g3" id="sMdp"></section>
+    </div>
+  </section>
+
+  <section class="vue" id="vue-tentatives" hidden>
+    <h1>Tentatives</h1>
+    <p class="chapo">Chaque identifiant saisi sur un leurre. Ouvrez une ligne pour voir pourquoi elle a ce score.</p>
+    <div class="rang">
+      <label class="recherche"><span class="sr">Rechercher</span><input class="saisie" id="fQ" type="search" placeholder="Identifiant, IP, pays…" autocomplete="off"></label>
+      <button type="button" class="bouton" id="btnFiltres" aria-expanded="false" aria-controls="filtres">Filtres</button>
+    </div>
+    <div class="filtres" id="filtres" hidden>
+      <label><span class="sr">Niveau de risque</span><select class="saisie" id="fNiveau">
+        <option value="">Tous les niveaux</option><option value="critique">Critique</option><option value="élevé">Élevé</option><option value="moyen">Moyen</option><option value="faible">Faible</option></select></label>
+      <label><span class="sr">Leurre</span><select class="saisie" id="fPortail">
+        <option value="">Tous les leurres</option><option value="owa">Messagerie</option><option value="acces-distant">Accès distant</option><option value="vpn-ssl">VPN</option></select></label>
+      <label><span class="sr">Ordre</span><select class="saisie" id="fTri">
+        <option value="date">Plus récentes</option><option value="risque">Plus risquées</option></select></label>
+      <div class="coches" id="fCoches"></div>
+    </div>
+    <div class="rang compte"><span id="tCompte" role="status"></span><span class="pousse"></span>
+      <a class="bouton petit" id="btnCsv" download="honeypot.csv">Exporter tout (CSV)</a></div>
+    <button type="button" class="bouton petit principal" id="nouvelles" hidden></button>
+    <ul class="liste" id="tListe"></ul>
+    <div class="vide" id="tVide" hidden></div>
+    <p class="vide" id="tPlus" hidden><button type="button" class="bouton">Afficher les suivantes</button></p>
+  </section>
+
+  <section class="vue" id="vue-canaris" hidden>
+    <h1>Canaris</h1>
+    <p class="chapo">Un canari est un faux identifiant déposé là où seul un intrus le lirait. S’il est saisi sur un leurre, l’emplacement a été lu : le risque passe à 100 et une alerte part. Ne le donnez jamais à un agent.</p>
+    <button type="button" class="bouton principal" id="btnCanari">Nouveau canari</button>
+    <ul class="fiches" id="cListe"></ul>
+  </section>
+
+  <section class="vue" id="vue-comptes" hidden>
+    <h1>Comptes</h1>
+    <p class="chapo">Qui peut ouvrir cette console. Un compte « lecture » consulte et reçoit les alertes ; un administrateur peut tout régler. Le compte de secours du fichier de configuration reste toujours valable. Un mot de passe ne se réaffiche pas : pour le changer, supprimez le compte et recréez-le.</p>
+    <div class="rang">
+      <button type="button" class="bouton principal" id="btnCompte">Nouveau compte</button>
+      <button type="button" class="bouton" id="btnMail">Envoyer un courriel d’essai</button>
+    </div>
+    <ul class="fiches" id="uListe"></ul>
+  </section>
+
+  <section class="vue" id="vue-parametres" hidden>
+    <h1>Paramètres</h1>
+    <p class="chapo">Les changements s’appliquent dès l’enregistrement, sans redémarrage. Chaque réglage est expliqué dans le <a href="https://github.com/Ivry94/HoneyPot/blob/main/docs/GUIDE.md" target="_blank" rel="noopener noreferrer">guide</a>.</p>
+    <nav class="sommaire" id="pSommaire" aria-label="Sections des paramètres"></nav>
+    <form class="reglages" id="pForm" novalidate autocomplete="off"></form>
+    <div id="enreg" hidden><span class="txt" id="enregTxt" role="status"></span>
+      <button type="button" class="bouton petit" id="btnAnnuler">Annuler</button>
+      <button type="button" class="bouton petit principal" id="btnEnreg">Enregistrer</button></div>
+  </section>
+
+  <section class="vue" id="vue-journal" hidden>
+    <h1>Journal</h1>
+    <p class="chapo" id="jChapo">Connexions à la console et modifications. Lecture seule.</p>
+    <div class="rang">
+      <label class="recherche"><span class="sr">Rechercher dans le journal</span><input class="saisie" id="jQ" type="search" placeholder="Compte, adresse, action…" autocomplete="off"></label>
+      <label style="flex:1 1 180px"><span class="sr">Action</span><select class="saisie" id="jAction"><option value="">Toutes les actions</option></select></label>
+      <button type="button" class="coche" id="jRefus" aria-pressed="false">Refus seulement</button>
+    </div>
+    <p class="compte" id="jCompte" role="status"></p>
+    <div class="bloc" id="jBloc" style="padding-top:4px;padding-bottom:4px"><ul id="jListe"></ul></div>
+    <p class="vide" id="jPlus" hidden><button type="button" class="bouton">Afficher les suivantes</button></p>
+  </section>
+
+  <section class="vue" id="vue-maj" hidden>
+    <h1>Mise à jour</h1>
+    <p class="chapo">Le honeypot ne se met jamais à jour seul : la console dépose une demande, une tâche du serveur fait le travail.</p>
+    <div class="bloc" id="mBloc" style="max-width:760px"></div>
+  </section>
+
+  <p class="pied" id="pied" role="status"></p>
+</main>
+<div id="messages" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const BASE = {{jbase}};
+const $ = (id) => document.getElementById(id);
+
+/* ---------- Fabrique du DOM : toute donnée passe par textContent, jamais par du HTML ---------- */
+function ajouter(e, enfants){
+  for (const c of enfants.flat(Infinity)) {
+    if (c == null || c === false || c === '') continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+function poserAttributs(e, a){
+  for (const k in a || {}) {
+    const v = a[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.setAttribute('class', v);
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'hidden') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+}
+function h(tag, a, ...enfants){ const e = document.createElement(tag); poserAttributs(e, a); return ajouter(e, enfants); }
+function s(tag, a, ...enfants){ const e = document.createElementNS('http://www.w3.org/2000/svg', tag); poserAttributs(e, a); return ajouter(e, enfants); }
+const TRACES = {
+  synthese:'M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-7',
+  tentatives:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  canaris:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+  comptes:'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6',
+  parametres:'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 0 0-6 0zM5 17a3 3 0 1 0 6 0a3 3 0 0 0-6 0z',
+  journal:'M6 4h12v16H6zM9 8h6M9 12h6M9 16h3',
+  maj:'M12 16V4M7 9l5-5l5 5M5 20h14',
+  plus:'M5 12h.01M12 12h.01M19 12h.01',
+  theme:'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 3v18M12 7.5h7.5M12 12h9M12 16.5h7.5',
+  fermer:'M6 6l12 12M18 6L6 18',
+  loupe:'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-4-4',
+};
+const icone = (nom) => s('svg', { class:'ic', viewBox:'0 0 24 24', 'aria-hidden':'true' }, s('path', { d:TRACES[nom] }));
+function poser(el, cle, fabrique){           // ne redessine un bloc que si son contenu a changé
+  if (el._cle === cle) return;
+  el._cle = cle; el.replaceChildren(...[fabrique()].flat(Infinity).filter((x) => x != null && x !== false));
+}
+function majListe(ul, items, cle, signe, fabrique){   // liste à clés : les lignes inchangées ne sont pas touchées
+  const anciens = new Map();
+  for (const n of ul.children) anciens.set(n._k, n);
+  const actif = document.activeElement;
+  const noeuds = items.map((it) => {
+    const k = cle(it), sg = signe(it);
+    let n = anciens.get(k);
+    if (!n || n._s !== sg) {
+      const reprendre = n && n.contains(actif);
+      n = fabrique(it); n._k = k; n._s = sg;
+      if (reprendre) queueMicrotask(() => { const f = n.querySelector('a,button'); if (f) f.focus(); });
+    }
+    return n;
+  });
+  noeuds.forEach((n, i) => { if (ul.children[i] !== n) ul.insertBefore(n, ul.children[i] || null); });
+  while (ul.children.length > noeuds.length) ul.lastChild.remove();
+}
+
+/* ---------- Outils ---------- */
+const nb = (n) => (Number(n) || 0).toLocaleString('fr-FR');
+const pluriel = (n, un, des) => nb(n) + ' ' + (n > 1 ? des : un);
+const dateLongue = (ts) => { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { dateStyle:'medium', timeStyle:'medium' }); };
+function ilYA(ts){
+  const sec = (Date.now() - Date.parse(ts)) / 1000;
+  if (!isFinite(sec)) return '';
+  if (sec < 60) return 'à l’instant';
+  if (sec < 3600) return 'il y a ' + Math.floor(sec / 60) + ' min';
+  if (sec < 86400) return 'il y a ' + Math.floor(sec / 3600) + ' h';
+  if (sec < 86400 * 7) return 'il y a ' + Math.floor(sec / 86400) + ' j';
+  return new Date(ts).toLocaleDateString('fr-FR', { day:'numeric', month:'short', year:'2-digit' });
+}
+const quand = (ts) => h('time', { datetime:ts, title:dateLongue(ts), 'data-ts':ts, text:ilYA(ts) });
+function rafraichirHeures(){ for (const t of document.querySelectorAll('time[data-ts]')) { const x = ilYA(t.dataset.ts); if (t.textContent !== x) t.textContent = x; } }
+function lire(cle, defaut){ try { const v = JSON.parse(localStorage.getItem(cle)); return v == null ? defaut : v; } catch { return defaut; } }
+function garder(cle, v){ try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage refusé : sans gravité */ } }
+
+async function api(chemin, corps){
+  let r;
+  try {
+    r = await fetch(BASE + chemin, corps === undefined ? { cache:'no-store' }
+      : { method:'POST', cache:'no-store', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(corps) });
+  } catch { throw new Error('Le serveur ne répond pas.'); }
+  let j = null;
+  try { j = await r.json(); } catch { /* réponse sans JSON */ }
+  if (r.status === 401 && j && j.mfa) location.reload(); // session terminée : le serveur redemande le code
+  if (r.status === 401 && j && j.mfa) {           // la session du second facteur a expiré : le serveur redemande le code
+    if (!modifications().n) location.reload();
+    throw Object.assign(new Error('Code de vérification demandé : rechargez la page.'), { status:401 });
+  }
+  if (!r.ok || (j && j.ok === false)) {
+    const m = r.status === 403 ? 'Action réservée aux administrateurs.'
+      : r.status === 401 ? 'Session fermée : rechargez la page.'
+      : r.status === 429 ? 'Trop d’essais refusés depuis cette adresse. Réessayez dans 15 minutes.'
+      : (j && typeof j.error === 'string' && j.error) || ('Le serveur a répondu ' + r.status + '.');
+    throw Object.assign(new Error(m), { status:r.status });
+  }
+  return j || {};
+}
+function dire(texte, echec){
+  const m = h('div', { class:'message' + (echec ? ' echec' : ''), text:texte });
+  $('messages').append(m);
+  setTimeout(() => m.remove(), echec ? 9000 : 4500);
+}
+
+/* ---------- Fenêtres : <dialog>, fermées aussi par le bouton Retour du téléphone ---------- */
+const pile = [];
+function ouvrir(d){
+  if (!d.isConnected) document.body.append(d);
+  if (!d._pret) {
+    d._pret = true;
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => {
+      const i = pile.indexOf(d);
+      if (i >= 0) { pile.splice(i, 1); history.back(); }
+      if (d.dataset.jetable) d.remove();
+    });
+  }
+  pile.push(d);
+  history.pushState({ fenetres:pile.length }, '');
+  d.showModal();
+}
+window.addEventListener('popstate', (e) => {
+  const n = (e.state && e.state.fenetres) || 0;
+  while (pile.length > n) pile.pop().close();
+});
+function fermerPuis(d, suite){ window.addEventListener('popstate', () => setTimeout(suite, 0), { once:true }); d.close(); }
+function fenetre(titre, contenu, classe){
+  const d = h('dialog', { class:classe || 'fenetre', 'aria-label':titre, 'data-jetable':'1' });
+  const fermer = h('button', { type:'button', class:'discret fermer', 'aria-label':'Fermer', onclick:() => d.close() }, icone('fermer'));
+  d.append(h('div', { class:'corps' }, h('h2', { text:titre }), contenu), fermer);
+  return d;
+}
+function confirmer({ titre, texte, action, danger }){
+  return new Promise((ok) => {
+    const d = fenetre(titre, [
+      h('p', { text:texte }),
+      h('div', { class:'actions' },
+        h('button', { type:'button', class:'bouton', text:'Annuler', onclick:() => d.close('non') }),
+        h('button', { type:'button', class:'bouton ' + (danger ? 'danger' : 'principal'), text:action, onclick:() => d.close('oui') })),
+    ]);
+    d.setAttribute('role', 'alertdialog');
+    d.addEventListener('close', () => ok(d.returnValue === 'oui'));
+    ouvrir(d);
+  });
+}
+
+/* ---------- État ---------- */
+const E = {
+  moi:{ user:'', role:'read', version:'' }, vue:null, defil:{},
+  tentatives:[], total:0, charge:false, exec:null, connus:new Set(), attente:0, limite:50,
+  vus:new Set(lire('hp.vus', [])), mode:{ ident:'all', mdp:'all' },
+  ficheId:null, journal:null, jLimite:100, maj:null, minuteurMaj:null, panne:null, derniere:null,
+};
+const F = { q:'', niveau:'', portail:'', tri:'date', interne:false, fuite:false, conforme:false, canari:false, afaire:false };
+const admin = () => E.moi.role === 'admin';
+const RUBRIQUES = [
+  { id:'synthese', nom:'Synthèse' }, { id:'tentatives', nom:'Tentatives' },
+  { id:'canaris', nom:'Canaris', admin:true }, { id:'comptes', nom:'Comptes', admin:true, second:true },
+  { id:'parametres', nom:'Paramètres', admin:true, second:true }, { id:'journal', nom:'Journal', admin:true, second:true },
+  { id:'maj', nom:'Mise à jour', admin:true, second:true },
+];
+const NIVEAUX = [
+  { k:'critique', nom:'Critique', c:'critique' }, { k:'élevé', nom:'Élevé', c:'eleve' },
+  { k:'moyen', nom:'Moyen', c:'moyen' }, { k:'faible', nom:'Faible', c:'faible' },
+];
+const classeNiveau = (k) => (NIVEAUX.find((n) => n.k === k) || NIVEAUX[3]).c;
+const PORTAILS = { owa:'Messagerie', 'acces-distant':'Accès distant', 'vpn-ssl':'VPN' };
+const portail = (a) => PORTAILS[a.portal || 'owa'] || 'Messagerie';
+const domaines = () => String((E.exec && E.exec.orgDomain) || '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+const interne = (a) => !!a.email && domaines().some((d) => a.email.toLowerCase().endsWith('@' + d));
+const risque = (a) => a.risk || { score:0, level:'faible', reasons:[], verdict:'' };
+const urgent = (a) => !!a.canary || a.adValid === true || risque(a).level === 'critique';
+const qui = (a) => a.email || a.username || '(identifiant vide)';
+
+/* ---------- Navigation ---------- */
+function construireNav(){
+  const nav = $('nav');
+  const liens = RUBRIQUES.filter((r) => !r.admin || admin()).map((r) =>
+    h('a', { href:'#' + r.id, 'data-vue':r.id, class:r.second ? 'second' : null }, icone(r.id), h('span', { text:r.nom })));
+  nav.replaceChildren(...liens);
+  if (admin()) nav.append(h('button', { type:'button', class:'plus', 'aria-haspopup':'dialog', onclick:ouvrirPlus }, icone('plus'), h('span', { text:'Plus' })));
+}
+function ouvrirPlus(){
+  const d = fenetre('Autres rubriques', h('ul', { class:'fiches' }, RUBRIQUES.filter((r) => r.second).map((r) =>
+    h('li', { style:'padding:0' }, h('a', { href:'#' + r.id, class:'rang', style:'text-decoration:none;color:inherit;font-weight:600;padding:14px',
+      onclick:(e) => { e.preventDefault(); fermerPuis(d, () => { location.hash = '#' + r.id; }); } }, icone(r.id), r.nom,
+      r.id === 'maj' && E.maj && E.maj.retard ? h('span', { class:'et attention pousse', text:'Nouvelle version' }) : null)))));
+  ouvrir(d);
+}
+function pastille(vue, texte, info){
+  const a = $('nav').querySelector('[data-vue="' + vue + '"]');
+  if (!a) return;
+  let p = a.querySelector('.pastille');
+  if (!texte) { if (p) p.remove(); return; }
+  if (!p) { p = h('span', { class:'pastille' }); a.append(p); }
+  p.className = 'pastille' + (info ? ' info' : ''); p.textContent = texte;
+}
+function vueDemandee(){
+  let m = [];
+  try { m = decodeURIComponent(location.hash.slice(1)).split('/'); } catch { /* adresse abîmée : vue par défaut */ }
+  const r = RUBRIQUES.find((x) => x.id === m[0]);
+  if (r && (!r.admin || admin())) return m;
+  return [/\/detail\/?$/.test(location.pathname) ? 'tentatives' : 'synthese'];
+}
+async function aller(){
+  const [vue, id] = vueDemandee();
+  if (E.vue === 'parametres' && vue !== 'parametres' && modifications().n) {
+    const ok = await confirmer({ titre:'Quitter sans enregistrer ?', texte:'Vos modifications des paramètres seront perdues.', action:'Quitter', danger:true });
+    if (!ok) { setTimeout(() => location.replace('#parametres'), 0); return; }
+    annulerReglages();
+  }
+  if (vue !== E.vue) {
+    if (E.vue) E.defil[E.vue] = window.scrollY;
+    E.vue = vue;
+    for (const v of document.querySelectorAll('.vue')) v.hidden = v.id !== 'vue-' + vue;
+    for (const a of $('nav').querySelectorAll('a')) {
+      if (a.dataset.vue === vue) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+    const plus = $('nav').querySelector('.plus');
+    if (plus) plus.style.color = RUBRIQUES.find((r) => r.id === vue).second ? 'var(--accent)' : '';
+    clearInterval(E.minuteurMaj);
+    window.scrollTo(0, E.defil[vue] || 0);
+    ({ synthese:chargerCaptures, tentatives:chargerCaptures, canaris:chargerCanaris, comptes:chargerComptes,
+      parametres:chargerReglages, journal:chargerJournal, maj:suivreMaj })[vue]();
+    if (E.charge) dessinerCaptures();
+  }
+  if (id && vue === 'tentatives') {
+    history.replaceState(history.state, '', '#tentatives');
+    E.aOuvrir = id; ouvrirDemandee();
+  }
+}
+function ouvrirDemandee(){
+  if (!E.aOuvrir || !E.charge) return;
+  const id = E.aOuvrir; E.aOuvrir = null;
+  if (E.tentatives.some((a) => a.id === id)) ouvrirFiche(id); else dire('Cette tentative n’existe plus.', true);
+}
+window.addEventListener('hashchange', aller);
+
+/* ---------- Chargement des captures (synthèse et tentatives) ---------- */
+async function chargerCaptures(){
+  try {
+    const [t, x] = await Promise.all([api('/api/attempts'), E.vue === 'synthese' || !E.exec ? api('/api/exec') : null]);
+    if (x) E.exec = x;
+    const liste = t.attempts || [];
+    const nouvelles = liste.filter((a) => !E.connus.has(a.id));
+    if (!E.charge || E.vue !== 'tentatives' || window.scrollY < 160) { for (const a of nouvelles) E.connus.add(a.id); E.attente = 0; }
+    else E.attente = nouvelles.length;      // on ne pousse pas la liste sous le doigt du lecteur
+    E.tentatives = liste; E.total = (t.stats && t.stats.total) || liste.length; E.charge = true;
+    E.panne = null; E.derniere = new Date();
+    if (E.exec && E.exec.org) nommer(E.exec.org);
+    dessinerCaptures();
+    ouvrirDemandee();
+  } catch (e) { E.panne = e.message; }
+  dessinerPied();
+}
+function dessinerCaptures(){
+  const n = groupesAFaire().length;
+  pastille('synthese', n ? String(n > 99 ? '99+' : n) : '');
+  if (E.vue === 'synthese') dessinerSynthese();
+  if (E.vue === 'tentatives') dessinerTentatives();
+  if (E.vue === 'canaris') dessinerCanaris();
+  if (E.ficheId) rafraichirFiche();
+  rafraichirHeures();
+}
+function dessinerPied(){
+  const moi = E.moi.user ? 'Connecté : ' + E.moi.user + (admin() ? ' (administrateur)' : ' (lecture)') + '. ' : '';
+  $('pied').replaceChildren(moi, E.panne ? h('span', { class:'panne', text:E.panne + ' Nouvel essai dans quelques secondes.' })
+    : E.derniere ? 'Actualisé à ' + E.derniere.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) + '.' : '');
+}
+function nommer(nom){
+  $('org').textContent = nom || 'Console des leurres';
+  document.title = 'Console des leurres' + (nom ? ', ' + nom : '');
+}
+
+/* ---------- Synthèse ---------- */
+function groupesAFaire(){
+  const g = new Map();
+  for (const a of E.tentatives) {
+    if (!urgent(a) || E.vus.has(a.id)) continue;
+    const type = a.adValid === true ? 0 : a.canary ? 1 : 2;
+    const k = type + '|' + qui(a).toLowerCase();
+    const x = g.get(k) || { type, qui:qui(a), liste:[] };
+    x.liste.push(a); g.set(k, x);
+  }
+  return [...g.values()].sort((x, y) => x.type - y.type || (x.liste[0].ts < y.liste[0].ts ? 1 : -1));
+}
+const QUOI = ['Mot de passe valide dans l’annuaire', 'Canari rejoué', 'Risque critique'];
+const GESTE = [
+  'Réinitialisez le mot de passe de ce compte et fermez ses sessions.',
+  'L’emplacement du canari a été lu. Cherchez qui y a eu accès.',
+  'À examiner aujourd’hui.',
+];
+function dessinerSynthese(){
+  const x = E.exec; if (!x || !E.charge) return;
+  const groupes = groupesAFaire();
+  const nUrg = groupes.length;
+  const derniere = E.tentatives[0];
+  poser($('sEtat'), nUrg + '|' + (derniere && derniere.id) + '|' + E.total, () => {
+    const suite = derniere ? ['Dernière tentative ', quand(derniere.ts), ', ', nb(E.total), ' enregistrées en tout.'] : ['Aucune tentative enregistrée pour l’instant.'];
+    return h('div', { class:'etat' + (nUrg ? ' urgent' : '') },
+      h('h1', { text:nUrg > 1 ? nUrg + ' alertes demandent une action' : nUrg ? 'Une alerte demande une action' : 'Rien à traiter' }),
+      h('p', {}, suite));
+  });
+  poser($('sAfaire'), JSON.stringify(groupes.map((g) => [g.type, g.qui, g.liste.length, g.liste[0].id])), () => {
+    const lignes = groupes.slice(0, 6).map((g) => {
+      const a = g.liste[0];
+      return h('a', { class:'t' + g.type, href:'#tentatives/' + encodeURIComponent(a.id),
+          onclick:(e) => { e.preventDefault(); if (g.liste.length === 1) ouvrirFiche(a.id); else filtrer({ q:g.qui, afaire:true }); } },
+        h('span', { class:'quoi', text:QUOI[g.type] }), quand(a.ts),
+        h('span', { class:'qui mono', text:g.qui }),
+        h('span', { class:'geste', text:(g.liste.length > 1 ? pluriel(g.liste.length, 'tentative', 'tentatives') + '. ' : '') + GESTE[g.type]
+          + (g.type === 1 && a.canary && a.canary.location ? ' Déposé : ' + a.canary.location + '.' : '') }));
+    });
+    if (groupes.length > 6) lignes.push(h('button', { type:'button', class:'bouton', text:'Voir les ' + (groupes.length - 6) + ' autres', onclick:() => filtrer({ afaire:true }) }));
+    return lignes;
+  });
+  const nVus = E.tentatives.filter((a) => urgent(a) && E.vus.has(a.id)).length;
+  poser($('sVus'), String(nVus), () => (nVus ? [(nVus > 1 ? nb(nVus) + ' alertes marquées comme traitées' : 'Une alerte marquée comme traitée') + ' sur cet appareil. ',
+    h('button', { type:'button', class:'lien', text:nVus > 1 ? 'Les réafficher' : 'La réafficher', onclick:() => { E.vus.clear(); garder('hp.vus', []); dessinerCaptures(); } })] : []));
+
+  const k = x.kpi || {};
+  poser($('sChiffres'), JSON.stringify([k, x.gauge, x.orgDomain]), () => {
+    const l = (nom, v, detail, fort) => [h('dt', {}, nom, detail ? h('small', { text:detail }) : null), h('dd', { class:fort && v ? 'fort' : null, text:nb(v) })];
+    const g = x.gauge || {};
+    return [
+      l('Tentatives enregistrées', k.total, pluriel(k.uniquePasswords, 'mot de passe distinct', 'mots de passe distincts')),
+      l('Adresses IP sources', k.uniqueIps),
+      l('Tentatives sur un compte interne', k.targetedAttempts, domaines().length ? 'Adresses en @' + domaines().join(', @') : null),
+      l('Agents internes visés', k.uniqueTargetedUsers, pluriel(k.adFound, 'compte confirmé', 'comptes confirmés') + ' dans l’annuaire'),
+      l('Mots de passe déjà fuités', k.pwnedPasswords, g.targeted ? 'Dont ' + nb(g.targetedLeaked) + ' sur un compte interne' : null),
+      l('Risque élevé', k.high, 'Score de 45 à 69'),
+      l('Risque critique', k.critical, 'Score de 70 et plus', true),
+      l('Canaris rejoués', k.canaryHits, null, true),
+      l('Mots de passe valides dans l’annuaire', k.compromised, null, true),
+    ];
+  });
+  dessinerJours(x.timeline || []);
+  poser($('sRisque'), JSON.stringify(x.riskDist), () => {
+    const rd = x.riskDist || {};
+    const total = NIVEAUX.reduce((n, v) => n + (rd[v.k] || 0), 0);
+    if (!total) return h('p', { class:'doux', text:'Aucune tentative.' });
+    return [
+      h('div', { class:'pile', role:'img', 'aria-label':'Répartition des tentatives par niveau de risque, détaillée ci-dessous' },
+        NIVEAUX.filter((v) => rd[v.k]).map((v) => h('span', { style:'flex:' + rd[v.k] + ' 0 0;background:var(--r-' + v.c + ')' }))),
+      h('ul', { class:'legende' }, NIVEAUX.map((v) => h('li', {}, h('button', { type:'button', title:'Voir ces tentatives', onclick:() => filtrer({ niveau:v.k }) },
+        h('i', { style:'background:var(--r-' + v.c + ')' }), h('span', { class:'nom', text:v.nom }),
+        h('span', { class:'v', text:nb(rd[v.k] || 0) }), h('span', { class:'p', text:Math.round(100 * (rd[v.k] || 0) / total) + ' %' }))))),
+    ];
+  });
+  poser($('sPays'), JSON.stringify(x.topCountries), () => classement(x.topCountries, false));
+  const double = (el, titre, cle, tous, cibles, genre) => poser(el, JSON.stringify([tous, cibles, E.mode[cle]]), () => [
+    h('div', { class:'tete-bloc' }, h('h2', { text:titre }),
+      h('div', { class:'bascule', role:'group', 'aria-label':titre }, [['all', 'Tous'], ['cibles', 'Comptes internes']].map(([m, nom]) =>
+        h('button', { type:'button', 'aria-pressed':String(E.mode[cle] === m), text:nom, onclick:() => { E.mode[cle] = m; dessinerSynthese(); } })))),
+    classement(E.mode[cle] === 'all' ? tous : cibles, genre),
+  ]);
+  double($('sIdent'), 'Identifiants les plus essayés', 'ident', x.topLoginsAll, x.topLoginsTargeted, 'chercher');
+  double($('sMdp'), 'Mots de passe les plus essayés', 'mdp', x.topPasswordsAll, x.topPasswordsTargeted, 'mono');
+}
+function classement(items, genre){
+  if (!items || !items.length) return h('p', { class:'doux', text:'Rien à afficher pour l’instant.' });
+  const max = Math.max(1, ...items.map((i) => i.count));
+  return h('ol', { class:'classement' }, items.map((it) => h('li', {},
+    h('div', { class:'rg' },
+      genre === 'chercher'
+        ? h('button', { type:'button', class:'nom mono', title:'Voir ces tentatives', text:it.value, onclick:() => filtrer({ q:it.value }) })
+        : h('span', { class:'nom' + (genre ? ' mono' : ''), text:it.value }),
+      h('span', { class:'v', text:nb(it.count) })),
+    h('div', { class:'barre', style:'width:' + (100 * it.count / max).toFixed(1) + '%' }))));
+}
+function dessinerJours(tl){
+  const hote = $('sJours');
+  const L = Math.max(260, Math.round(hote.clientWidth || 320));
+  poser(hote, L + JSON.stringify(tl), () => {
+    if (!tl.length) return h('p', { class:'doux', text:'Aucune tentative.' });
+    // Axe des jours continu : un jour sans tentative vaut zéro, il ne disparaît pas.
+    const parJour = new Map(tl.map((p) => [p.date, p.count]));
+    const jours = [];
+    const fin = new Date(tl[tl.length - 1].date + 'T00:00:00Z');
+    let d = new Date(tl[0].date + 'T00:00:00Z');
+    if (isNaN(fin) || isNaN(d)) return h('p', { class:'doux', text:'Dates illisibles.' });
+    if ((fin - d) / 86400000 > 89) d = new Date(fin - 89 * 86400000);
+    if ((fin - d) / 86400000 < 13) d = new Date(fin - 13 * 86400000);
+    for (; d <= fin; d = new Date(+d + 86400000)) { const k = d.toISOString().slice(0, 10); jours.push({ date:k, n:parJour.get(k) || 0 }); }
+    const H = 170, g = 34, dr = 6, ht = 10, bas = 24, iw = L - g - dr, ih = H - ht - bas;
+    const brut = Math.max(1, ...jours.map((j) => j.n));
+    const pas = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((p) => brut / p <= 3) || 20000;
+    const max = Math.ceil(brut / pas) * pas;
+    const bande = iw / jours.length, larg = Math.max(2, Math.min(24, bande - 2));
+    const y = (v) => ht + ih * (1 - v / max);
+    const jour = (k) => new Date(k + 'T12:00:00Z').toLocaleDateString('fr-FR', { day:'numeric', month:'short' });
+    const svg = s('svg', { viewBox:'0 0 ' + L + ' ' + H, height:H, role:'img', 'aria-label':'Tentatives par jour, du ' + jour(jours[0].date) + ' au ' + jour(jours[jours.length - 1].date) });
+    for (let v = 0; v <= max; v += pas) {
+      svg.append(s('line', { x1:g, x2:L - dr, y1:y(v), y2:y(v), stroke:v ? 'var(--trait)' : 'var(--trait-fort)', 'stroke-width':1 }),
+        s('text', { x:g - 6, y:y(v) + 4, 'text-anchor':'end', text:nb(v) }));
+    }
+    const bulle = h('div', { class:'bulle', hidden:true });
+    const montrer = (i) => {
+      const j = jours[i];
+      bulle.textContent = jour(j.date) + ' : ' + pluriel(j.n, 'tentative', 'tentatives');
+      const cx = g + bande * i + bande / 2;
+      bulle.style.left = Math.min(Math.max(cx, 80), L - 80) / L * 100 + '%';
+      bulle.style.top = (y(j.n) - 6) + 'px'; bulle.hidden = false;
+    };
+    jours.forEach((j, i) => {
+      const x0 = g + bande * i + (bande - larg) / 2, hb = j.n ? Math.max(2, ih * j.n / max) : 0, r = Math.min(3, larg / 2, hb);
+      if (hb) svg.append(s('path', { fill:'var(--serie)', d:'M' + x0 + ' ' + (ht + ih) + 'v' + (-(hb - r)) + 'q0 ' + (-r) + ' ' + r + ' ' + (-r) + 'h' + (larg - 2 * r) + 'q' + r + ' 0 ' + r + ' ' + r + 'v' + (hb - r) + 'z' }));
+      svg.append(s('rect', { x:g + bande * i, y:ht, width:bande, height:ih, fill:'transparent',
+        onpointerenter:() => montrer(i), onpointerdown:() => montrer(i), onpointerleave:() => { bulle.hidden = true; } }));
+    });
+    svg.append(s('text', { x:g, y:H - 6, text:jour(jours[0].date) }), s('text', { x:L - dr, y:H - 6, 'text-anchor':'end', text:jour(jours[jours.length - 1].date) }));
+    const table = h('details', { class:'table' }, h('summary', { text:'Voir les chiffres' }),
+      h('table', {}, h('tbody', {}, jours.filter((j) => j.n).reverse().map((j) => h('tr', {}, h('th', { scope:'row', text:jour(j.date) }), h('td', { text:nb(j.n) }))))));
+    return [svg, bulle, table];
+  });
+}
+new ResizeObserver(() => { if (E.vue === 'synthese' && E.exec) dessinerJours(E.exec.timeline || []); }).observe($('sJours'));
+
+/* ---------- Tentatives ---------- */
+const COCHES = [['interne', 'Compte interne'], ['fuite', 'Mot de passe fuité'], ['conforme', 'Respecte la politique'], ['canari', 'Canari'], ['afaire', 'À traiter']];
+const cherchable = new WeakMap();
+function texteDe(a){
+  let t = cherchable.get(a);
+  if (!t) {
+    const g = a.geo || {};
+    t = [a.username, a.email, a.ip, a.password, a.passwordHash, g.country, g.city, g.as, g.isp, a.ua, portail(a), risque(a).level].filter(Boolean).join('\n').toLowerCase();
+    cherchable.set(a, t);
+  }
+  return t;
+}
+function filtrees(){
+  const q = F.q.trim().toLowerCase();
+  let l = E.tentatives.filter((a) => E.connus.has(a.id)
+    && (!F.niveau || risque(a).level === F.niveau)
+    && (!F.portail || (a.portal || 'owa') === F.portail)
+    && (!F.interne || interne(a))
+    && (!F.fuite || (a.pwnedCount || 0) > 0)
+    && (!F.conforme || (a.politique && a.politique.conforme))
+    && (!F.canari || a.canary)
+    && (!F.afaire || (urgent(a) && !E.vus.has(a.id)))
+    && (!q || texteDe(a).includes(q)));
+  if (F.tri === 'risque') l = l.slice().sort((x, y) => risque(y).score - risque(x).score || (x.ts < y.ts ? 1 : -1));
+  return l;
+}
+function filtrer(f){
+  Object.assign(F, { q:'', niveau:'', portail:'', interne:false, fuite:false, conforme:false, canari:false, afaire:false }, f);
+  E.limite = 50; E.defil.tentatives = 0; synchroniserFiltres();
+  if (E.vue === 'tentatives') { window.scrollTo(0, 0); dessinerTentatives(); } else location.hash = '#tentatives';
+}
+function synchroniserFiltres(){
+  $('fQ').value = F.q; $('fNiveau').value = F.niveau; $('fPortail').value = F.portail; $('fTri').value = F.tri;
+  for (const b of $('fCoches').children) b.setAttribute('aria-pressed', String(!!F[b.dataset.f]));
+  const n = (F.niveau ? 1 : 0) + (F.portail ? 1 : 0) + COCHES.filter(([k]) => F[k]).length;
+  $('btnFiltres').textContent = 'Filtres' + (n ? ' (' + n + ')' : '');
+  if (n && $('filtres').hidden) basculerFiltres(true);
+}
+function basculerFiltres(ouvert){ $('filtres').hidden = !ouvert; $('btnFiltres').setAttribute('aria-expanded', String(ouvert)); }
+function etiquettes(a){
+  const e = [], ir = a.ipRep || {}, ii = a.ipIntel || {}, g = a.geo || {}, cl = a.credLeak || {};
+  const et = (texte, ton, titre) => e.push(h('span', { class:'et' + (ton ? ' ' + ton : ''), title:titre || null, text:texte }));
+  if (a.adValid === true) et('Mot de passe valide', 'alerte');
+  if (a.canary) et('Canari rejoué', 'alerte');
+  if (a.adDisabled && a.adDisabled.disabled) et('Compte désactivé', 'attention');
+  if (a.adDisabled && a.adDisabled.dryRun) et('Désactivation simulée', 'attention');
+  if (cl.pairMatch) et('Fuite connue de ce compte', 'attention');
+  if (cl.stealer) et('Poste infecté', 'attention');
+  if (a.adAccount && a.adAccount.found) et(a.adAccount.enabled === false ? 'Compte réel, désactivé' : 'Compte réel', a.adAccount.enabled === false ? '' : 'attention');
+  if ((a.pwnedCount || 0) > 0) et('Fuité ×' + nb(a.pwnedCount), 'attention', 'Mot de passe présent dans des fuites publiques');
+  if (a.politique) et(a.politique.conforme ? 'Respecte la politique' : 'Hors politique', a.politique.conforme ? 'attention' : '');
+  if (ir.isTor || ii.tor) et('Tor');
+  if (ir.checked && ir.abuseScore >= 10) et('Abus ' + ir.abuseScore + '/100', ir.abuseScore >= 50 ? 'attention' : '');
+  if (ii.checked && ii.dnsblCount > 0) et('Liste noire ×' + ii.dnsblCount);
+  if (g.proxy) et(g.vpnGuess ? 'VPN probable' : 'Proxy ou VPN'); else if (g.hosting) et('Hébergeur');
+  return e;
+}
+function noteRisque(a){
+  const r = risque(a);
+  return h('span', { class:'note n-' + classeNiveau(r.level) }, h('b', { text:r.score }), h('span', { text:r.level }));
+}
+function carte(a){
+  const g = a.geo || {};
+  const lieu = g.private ? 'réseau privé' : [g.city, g.country].filter(Boolean).join(', ');
+  const lien = h('a', { class:'carte' + (urgent(a) && !E.vus.has(a.id) ? ' urgent' : ''), href:'#tentatives/' + encodeURIComponent(a.id),
+      onclick:(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); ouvrirFiche(a.id); } },
+    noteRisque(a), quand(a.ts),
+    h('span', { class:'qui mono' }, qui(a), a.email && a.username && a.username.toLowerCase() !== a.email ? h('small', { text:'saisi : ' + a.username }) : null),
+    h('span', { class:'src' }, h('span', { class:'mono', text:a.ip || 'adresse inconnue' }), lieu ? ', ' + lieu : '', ', ', portail(a)),
+    h('span', { class:'sig' }, etiquettes(a)));
+  return h('li', {}, lien);
+}
+function dessinerTentatives(){
+  if (!E.charge) return;
+  const l = filtrees();
+  const actifs = l.length !== E.tentatives.length - E.attente;
+  $('tCompte').textContent = actifs ? nb(l.length) + ' sur ' + pluriel(E.total, 'tentative', 'tentatives')
+    : pluriel(E.total, 'tentative', 'tentatives') + (E.total > E.tentatives.length ? ', les ' + nb(E.tentatives.length) + ' plus récentes affichées' : '');
+  majListe($('tListe'), l.slice(0, E.limite), (a) => a.id, (a) => JSON.stringify(a) + E.vus.has(a.id), carte);
+  $('tPlus').hidden = l.length <= E.limite;
+  const vide = $('tVide');
+  vide.hidden = l.length > 0;
+  if (!l.length) poser(vide, String(actifs), () => (actifs
+    ? ['Aucune tentative ne correspond à ces filtres. ', h('button', { type:'button', class:'lien', text:'Effacer les filtres', onclick:() => filtrer({}) })]
+    : 'Aucune tentative pour l’instant. La capture commence dès qu’un identifiant est saisi sur un leurre.'));
+  const b = $('nouvelles');
+  b.hidden = !E.attente;
+  if (E.attente) b.textContent = pluriel(E.attente, 'nouvelle tentative', 'nouvelles tentatives') + ' : afficher';
+}
+let attenteSaisie = null;
+$('fQ').addEventListener('input', (e) => { clearTimeout(attenteSaisie); attenteSaisie = setTimeout(() => { F.q = e.target.value; E.limite = 50; dessinerTentatives(); }, 160); });
+for (const [id, k] of [['fNiveau', 'niveau'], ['fPortail', 'portail'], ['fTri', 'tri']]) {
+  $(id).addEventListener('change', (e) => { F[k] = e.target.value; E.limite = 50; synchroniserFiltres(); dessinerTentatives(); });
+}
+$('fCoches').append(...COCHES.map(([k, nom]) => h('button', { type:'button', class:'coche', 'data-f':k, 'aria-pressed':'false', text:nom,
+  onclick:() => { F[k] = !F[k]; E.limite = 50; synchroniserFiltres(); dessinerTentatives(); } })));
+$('btnFiltres').addEventListener('click', () => basculerFiltres($('filtres').hidden));
+$('tPlus').firstChild.addEventListener('click', () => { E.limite += 100; dessinerTentatives(); });
+$('nouvelles').addEventListener('click', () => { for (const a of E.tentatives) E.connus.add(a.id); E.attente = 0; window.scrollTo(0, 0); dessinerTentatives(); });
+$('btnCsv').setAttribute('href', BASE + '/api/export.csv');
+document.querySelector('#vue-tentatives .recherche').prepend(icone('loupe'));
+document.querySelector('#vue-journal .recherche').prepend(icone('loupe'));
+
+/* ---------- Fiche d'une tentative ---------- */
+const ligne = (nom, ...valeur) => [h('dt', { text:nom }), h('dd', {}, valeur)];
+const etq = (texte, ton) => h('span', { class:'et' + (ton ? ' ' + ton : ''), text:texte });
+const ouiNon = (v, ton) => (v ? etq('oui', ton) : 'non');
+function contenuFiche(a){
+  const r = risque(a), rep = a.reputation || {}, g = a.geo || {}, ir = a.ipRep || {}, ii = a.ipIntel || {}, cl = a.credLeak, ad = a.adAccount;
+  const blocs = [];
+  blocs.push(h('div', { class:'rang' }, noteRisque(a), h('span', { class:'doux', text:'sur 100' }), h('span', { class:'pousse doux', text:dateLongue(a.ts) })));
+  blocs.push(h('p', { class:'verdict' + (a.canary || a.adValid === true ? ' urgent' : ''), text:r.verdict || '' }));
+  blocs.push(h('section', {}, h('h3', { text:'Pourquoi ce score' }),
+    (r.reasons || []).length ? h('ul', { class:'raisons' }, r.reasons.map((x) => h('li', {}, h('span', { class:'pts', text:'+' + x.pts }), h('span', { text:x.label }))))
+      : h('p', { class:'doux', text:'Aucun facteur de risque notable.' })));
+
+  const mdp = a.password != null ? [h('span', { class:'secret', text:a.password }), admin() ? null : h('span', { class:'aide', text:'tronqué : complet pour les administrateurs' })]
+    : h('span', { class:'doux', text:'non conservé (' + pluriel(a.passwordLen || 0, 'caractère', 'caractères') + (a.passwordHash ? ', empreinte ' + a.passwordHash : '') + ')' });
+  const pol = !a.politique ? h('span', { class:'doux', text:'non comparé (contrôle inactif lors de la saisie, ou mot de passe vide)' })
+    : a.politique.conforme ? [etq('respecte votre politique', 'attention'), h('span', { class:'aide', text:'Il peut s’agir d’un vrai mot de passe interne.' })]
+      : [etq('ne la respecte pas'), ' ', (a.politique.manques || []).join(', '), h('span', { class:'aide', text:'Il ne peut pas être le mot de passe actuel d’un compte soumis à cette politique.' })];
+  let origine = null;
+  if ((a.pwnedCount || 0) > 0) {
+    origine = rep.breaches && rep.breaches.length ? 'probablement l’une des fuites de l’adresse : ' + rep.breaches.map((b) => (typeof b === 'string' ? b : b.name + (b.date ? ' (' + b.date + ')' : ''))).join(', ')
+      : rep.breachChecked ? 'indéterminée, aucune fuite connue sur l’adresse' : 'indéterminée (la recherche de fuites par adresse n’est pas active)';
+  }
+  blocs.push(h('section', {}, h('h3', { text:'Saisie' }), h('dl', { class:'kv' },
+    ligne('Leurre', portail(a)),
+    a.canary ? ligne('Canari', etq('rejoué', 'alerte'), ' ', ({ couple:'identifiant et mot de passe', motdepasse:'mot de passe seul', identifiant:'identifiant seul' })[a.canary.kind] || '',
+      a.canary.location ? h('span', { class:'aide', text:'Déposé : ' + a.canary.location }) : null) : null,
+    ligne('Identifiant saisi', h('span', { class:'mono', text:a.username || '(vide)' })),
+    ligne('Adresse déduite', a.email ? h('span', { class:'mono', text:a.email }) : 'aucune'),
+    ligne('Mot de passe', mdp),
+    ligne('Politique de mot de passe', pol),
+    ligne('Déjà fuité', a.pwnedCount == null ? h('span', { class:'doux', text:'non vérifié' })
+      : a.pwnedCount > 0 ? [etq('oui, ' + nb(a.pwnedCount) + ' fois', 'attention'), h('span', { class:'aide', text:'La base des mots de passe fuités ne donne ni date ni source.' })] : 'inconnu des fuites publiques'),
+    origine ? ligne('Origine probable', origine) : null,
+    ligne('Destination demandée', a.destination || 'aucune'))));
+
+  const abus = ir.checked ? 'score ' + (ir.abuseScore || 0) + '/100, ' + pluriel(ir.totalReports || 0, 'signalement', 'signalements') + (ir.usageType ? ', ' + ir.usageType : '') + (ir.isTor ? ', Tor' : '')
+    : h('span', { class:'doux', text:'non vérifié' });
+  const multi = !ii.checked ? h('span', { class:'doux', text:'non vérifié' })
+    : (ii.labels || []).length ? h('span', { class:'rang' }, ii.labels.map((x) => etq(x, 'attention')))
+      : 'rien de signalé (' + pluriel((ii.providers || []).length, 'source', 'sources') + ')';
+  blocs.push(h('section', {}, h('h3', { text:'Source' }), h('dl', { class:'kv' },
+    ligne('Adresse IP', h('span', { class:'mono', text:a.ip || 'inconnue' })),
+    ligne('Transmise par (X-Forwarded-For)', a.xff ? h('span', { class:'mono', text:a.xff }) : 'aucune'),
+    ligne('Lieu', g.private ? 'réseau privé' : [g.city, g.region, g.country].filter(Boolean).join(', ') || 'inconnu'),
+    ligne('Opérateur', g.as || g.isp || 'inconnu'),
+    ligne('Proxy ou VPN', ouiNon(g.proxy, 'attention'), g.proxy && g.vpnGuess ? ' (déduit de l’opérateur)' : ''),
+    ligne('Hébergeur', ouiNon(g.hosting, 'attention'), g.hosting && g.hostingGuess ? ' (déduit de l’opérateur)' : ''),
+    ligne('AbuseIPDB', abus),
+    ligne('Autres sources de réputation', multi),
+    ligne('Navigateur annoncé', h('span', { class:'mono', text:a.ua || 'aucun' })))));
+
+  if (ad && ad.checked) {
+    const l = [];
+    if (ad.found) {
+      l.push(ligne('Compte', etq('existe', 'attention'), ' ', h('span', { class:'mono', text:ad.sAMAccountName || '' })),
+        ligne('Nom', ad.displayName || 'inconnu'),
+        ligne('Actif', ad.enabled === false ? 'non, désactivé' : 'oui'),
+        ligne('Verrouillé', ad.locked ? 'oui' : 'non'),
+        ligne('Échecs de mot de passe', ad.badPwdCount == null ? 'inconnu' : String(ad.badPwdCount)));
+    } else l.push(ligne('Compte', ad.ambiguous ? 'plusieurs comptes possibles' : 'introuvable dans l’annuaire'));
+    if (a.adAuth) {
+      const v = a.adAuth.valid;
+      l.push(ligne('Mot de passe saisi', v === true ? etq('valide : compte compromis', 'alerte') : v === false ? 'refusé par l’annuaire'
+        : h('span', { class:'doux', text:'non essayé' + (a.adAuth.skipped ? ' (' + a.adAuth.skipped + ')' : '') })));
+    }
+    if (a.adDisabled) {
+      const d = a.adDisabled;
+      l.push(ligne('Désactivation automatique', d.disabled ? [etq('compte désactivé', 'attention'), d.cached ? ' (déjà traité)' : '']
+        : d.dryRun ? etq('simulation, rien n’a été fait', 'attention') : h('span', { class:'doux', text:'non faite' + (d.skipped ? ' (' + d.skipped + ')' : '') })));
+    }
+    blocs.push(h('section', {}, h('h3', { text:'Annuaire' }), h('dl', { class:'kv' }, l)));
+  }
+
+  let fuites;
+  if (!rep.breachChecked) fuites = h('span', { class:'doux', text:'non vérifié (recherche par adresse inactive)' });
+  else if (!rep.breaches || !rep.breaches.length) fuites = 'aucune fuite connue';
+  else fuites = h('table', { class:'fuites' }, h('tbody', {}, rep.breaches.map((b) => h('tr', {},
+    h('td', {}, h('b', { text:typeof b === 'string' ? b : b.name })), h('td', { class:'doux', text:(typeof b === 'object' && b.date) || '' }),
+    h('td', { class:'doux', text:typeof b === 'object' && b.count ? nb(b.count) + ' comptes' : '' })))));
+  let paires;
+  if (!cl || !cl.checked) paires = h('span', { class:'doux', text:'non vérifié (réservé aux adresses internes)' });
+  else {
+    const p = [];
+    if (cl.pairMatch) p.push(etq('ce mot de passe figure dans une fuite de ce compte', 'alerte'));
+    if (cl.stealer) p.push(etq('poste infecté par un voleur d’identifiants', 'attention'));
+    if (cl.records) p.push(etq(pluriel(cl.records, 'enregistrement', 'enregistrements'), 'attention'));
+    if (cl.sourceCount) p.push(h('span', { class:'doux', text:pluriel(cl.sourceCount, 'source', 'sources') + ((cl.sources || []).length ? ' : ' + cl.sources.slice(0, 6).join(', ') : '') }));
+    paires = p.length ? h('span', { class:'rang' }, p) : 'rien trouvé';
+  }
+  blocs.push(h('section', {}, h('h3', { text:'Adresse visée' }), h('dl', { class:'kv' },
+    ligne('Domaine', rep.domain || 'inconnu'),
+    ligne('Reçoit du courrier (MX)', rep.mxValid === true ? 'oui' : rep.mxValid === false ? 'non' : 'inconnu'),
+    ligne('Adresse jetable', ouiNon(rep.disposable, 'attention')),
+    ligne('Fournisseur gratuit', rep.freeProvider ? 'oui' : 'non'),
+    ligne('Fuites où elle apparaît', fuites),
+    ligne('Fuites de ses mots de passe', paires))));
+
+  const actions = [];
+  if (urgent(a)) {
+    const vu = E.vus.has(a.id);
+    actions.push(h('button', { type:'button', class:'bouton', text:vu ? 'Remettre dans les alertes' : 'Marquer comme traitée',
+      onclick:() => { if (vu) E.vus.delete(a.id); else E.vus.add(a.id); garder('hp.vus', [...E.vus].slice(-500)); dessinerCaptures(); } }));
+  }
+  actions.push(h('button', { type:'button', class:'bouton', text:'Voir ses autres tentatives', onclick:() => fermerPuis($('fiche'), () => filtrer({ q:qui(a) })) }));
+  if (admin()) actions.push(h('button', { type:'button', class:'bouton danger', text:'Supprimer', onclick:() => supprimerTentative(a) }));
+  blocs.push(h('section', {}, h('div', { class:'rang' }, actions),
+    urgent(a) ? h('p', { class:'aide', style:'margin-top:8px', text:'« Traitée » est retenu sur cet appareil seulement.' }) : null));
+  return blocs;
+}
+function ouvrirFiche(id){
+  let d = $('fiche');
+  if (!d) {
+    d = h('dialog', { class:'panneau', id:'fiche', 'aria-labelledby':'ficheTitre' },
+      h('div', { class:'tete' }, h('h2', { id:'ficheTitre', class:'mono' }),
+        h('button', { type:'button', class:'discret', 'aria-label':'Fermer', onclick:() => d.close() }, icone('fermer'))),
+      h('div', { class:'corps', id:'ficheCorps' }));
+    document.body.append(d);
+    d.addEventListener('close', () => { E.ficheId = null; });
+  }
+  E.ficheId = id; $('ficheCorps')._cle = null;
+  rafraichirFiche();
+  if (!d.open) ouvrir(d);
+  d.scrollTop = 0;
+}
+function rafraichirFiche(){
+  const a = E.tentatives.find((x) => x.id === E.ficheId);
+  if (!a) return;                            // supprimée ou expirée ailleurs : la fiche garde son dernier état
+  $('ficheTitre').textContent = qui(a);
+  poser($('ficheCorps'), JSON.stringify(a) + E.vus.has(a.id), () => contenuFiche(a));
+}
+async function supprimerTentative(a){
+  if (!await confirmer({ titre:'Supprimer cette tentative ?', texte:'Elle disparaît des captures et de l’export. La suppression est définitive et inscrite au journal.', action:'Supprimer', danger:true })) return;
+  try {
+    // POST et non DELETE : un pare-feu applicatif bloque souvent DELETE.
+    await api('/api/attempts/' + encodeURIComponent(a.id) + '/delete', {});
+    dire('Tentative supprimée.');
+    if ($('fiche') && $('fiche').open) $('fiche').close();
+    chargerCaptures();
+  } catch (e) { dire(e.status === 404 ? 'Cette tentative n’existe plus.' : 'Suppression impossible : ' + e.message, true); }
+}
+
+/* ---------- Canaris ---------- */
+async function chargerCanaris(){
+  try { const j = await api('/api/canaries'); E.canaris = j.canaries || []; E.suggestion = j.suggestion || {}; dessinerCanaris(); }
+  catch (e) { dire(e.message, true); }
+  if (!E.charge) chargerCaptures();
+}
+function dessinerCanaris(){
+  if (!E.canaris) return;
+  const coups = (c) => E.tentatives.filter((a) => a.canary && a.canary.id === c.id).length;
+  const lignes = E.canaris.length ? E.canaris : [{ id:'', vide:true }];
+  majListe($('cListe'), lignes, (c) => c.id, (c) => JSON.stringify(c) + coups(c), (c) => {
+    if (c.vide) return h('li', { class:'vide', text:'Aucun canari. Créez-en un et déposez-le, par exemple dans un fichier d’un partage sensible.' });
+    const n = coups(c);
+    return h('li', {},
+      h('div', { class:'haut' }, h('b', { class:'mono', text:c.username }),
+        n ? h('button', { type:'button', class:'et alerte', style:'cursor:pointer', text:'Rejoué ' + nb(n) + ' fois', onclick:() => filtrer({ canari:true }) }) : etq('Jamais rejoué')),
+      h('dl', { class:'kv' },
+        ligne('Mot de passe', h('span', { class:'secret', text:c.password })),
+        ligne('Déposé', c.location || h('span', { class:'doux', text:'emplacement non noté' })),
+        c.createdAt ? ligne('Créé le', new Date(c.createdAt).toLocaleDateString('fr-FR')) : null),
+      h('div', { class:'rang', style:'margin-top:12px' }, h('button', { type:'button', class:'bouton petit', text:'Retirer', onclick:() => retirerCanari(c) })));
+  });
+}
+async function retirerCanari(c){
+  if (!await confirmer({ titre:'Retirer ce canari ?', texte:'« ' + c.username + ' » ne déclenchera plus d’alerte. Pensez à l’effacer de l’endroit où il est déposé.', action:'Retirer', danger:true })) return;
+  try { const j = await api('/api/canaries/' + encodeURIComponent(c.id) + '/delete', {}); E.canaris = j.canaries || []; dessinerCanaris(); dire('Canari retiré.'); }
+  catch (e) { dire('Retrait impossible : ' + e.message, true); }
+}
+function formulaire(titre, champs, libelle, envoyer){
+  const err = h('p', { class:'erreur', role:'alert' });
+  const valider = h('button', { type:'submit', class:'bouton principal', text:libelle });
+  const f = h('form', { novalidate:true, autocomplete:'off' }, champs, err,
+    h('div', { class:'actions' }, h('button', { type:'button', class:'bouton', text:'Annuler', onclick:() => d.close() }), valider));
+  const d = fenetre(titre, f);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); err.textContent = ''; valider.disabled = true;
+    try { await envoyer(new FormData(f)); d.close(); } catch (x) { err.textContent = x.message; }
+    valider.disabled = false;
+  });
+  ouvrir(d);
+}
+const champ = (nom, aide, controle) => h('label', { class:'champ' }, h('span', { class:'l', text:nom }), aide ? h('span', { class:'aide', text:aide }) : null, controle);
+$('btnCanari').addEventListener('click', () => {
+  const sg = E.suggestion || {};
+  formulaire('Nouveau canari', [
+    champ('Identifiant', 'Il ne doit correspondre à aucun vrai compte.', h('input', { class:'saisie mono', name:'username', value:sg.username || '', autocapitalize:'none', spellcheck:'false' })),
+    champ('Mot de passe', '12 caractères au moins.', h('input', { class:'saisie mono', name:'password', value:sg.password || '', autocapitalize:'none', spellcheck:'false' })),
+    champ('Où il est déposé', 'Pour savoir quel emplacement a été lu le jour où il est rejoué.', h('input', { class:'saisie', name:'location', maxlength:200, placeholder:'Fichier du partage de la direction' })),
+  ], 'Créer le canari', async (fd) => {
+    const j = await api('/api/canaries', { username:fd.get('username'), password:fd.get('password'), location:fd.get('location') });
+    E.canaris = j.canaries || []; dessinerCanaris(); dire('Canari créé.');
+    api('/api/canaries').then((x) => { E.suggestion = x.suggestion || {}; }).catch(() => {});
+  });
+});
+
+/* ---------- Comptes ---------- */
+async function chargerComptes(){
+  try { E.comptes = (await api('/api/users')).users || []; dessinerComptes(); } catch (e) { dire(e.message, true); }
+}
+function dessinerComptes(){
+  const lignes = E.comptes.length ? E.comptes : [{ login:'', vide:true }];
+  majListe($('uListe'), lignes, (u) => u.login, (u) => JSON.stringify(u), (u) => (u.vide
+    ? h('li', { class:'vide', text:'Aucun compte créé ici. Seul le compte de secours du fichier de configuration ouvre la console.' })
+    : h('li', {},
+      h('div', { class:'haut' }, h('b', { class:'mono', text:u.login }), etq(u.role === 'admin' ? 'Administrateur' : 'Lecture', u.role === 'admin' ? 'attention' : '')),
+      h('dl', { class:'kv' },
+        ligne('Courriel', u.email || h('span', { class:'doux', text:'non renseigné' })),
+        ligne('Alertes par courriel', u.notify ? (u.email ? 'oui' : 'oui, mais sans adresse') : 'non'),
+        u.createdAt ? ligne('Créé le', new Date(u.createdAt).toLocaleDateString('fr-FR')) : null),
+      h('div', { class:'rang', style:'margin-top:12px' }, h('button', { type:'button', class:'bouton petit', text:'Supprimer', onclick:() => supprimerCompte(u) })))));
+}
+async function supprimerCompte(u){
+  if (!await confirmer({ titre:'Supprimer ce compte ?', texte:'« ' + u.login + ' » ne pourra plus ouvrir la console ni recevoir les alertes.', action:'Supprimer', danger:true })) return;
+  try { E.comptes = (await api('/api/users/' + encodeURIComponent(u.login) + '/delete', {})).users || []; dessinerComptes(); dire('Compte supprimé.'); }
+  catch (e) { dire('Suppression impossible : ' + e.message, true); }
+}
+$('btnCompte').addEventListener('click', () => {
+  const mdp = h('input', { class:'saisie mono', name:'password', type:'password', autocomplete:'new-password' });
+  formulaire('Nouveau compte', [
+    champ('Identifiant', null, h('input', { class:'saisie', name:'login', autocapitalize:'none', spellcheck:'false', placeholder:'prenom.nom' })),
+    champ('Mot de passe', 'Il ne sera plus affiché ensuite.', mdp),
+    h('label', { class:'effacer', style:'margin:-8px 0 16px' }, h('input', { type:'checkbox', onchange:(e) => { mdp.type = e.target.checked ? 'text' : 'password'; } }), 'Afficher le mot de passe'),
+    champ('Courriel', 'Pour recevoir les alertes.', h('input', { class:'saisie', name:'email', type:'email', inputmode:'email' })),
+    h('div', { class:'champ' }, h('span', { class:'l', text:'Rôle' }), h('div', { class:'choix' },
+      h('label', {}, h('input', { type:'radio', name:'role', value:'read', checked:true }), 'Lecture'),
+      h('label', {}, h('input', { type:'radio', name:'role', value:'admin' }), 'Administrateur'))),
+    h('label', { class:'inter' }, h('input', { type:'checkbox', role:'switch', name:'notify', checked:true }), h('span', {}, h('span', { class:'l', text:'Recevoir les alertes par courriel' }))),
+  ], 'Créer le compte', async (fd) => {
+    if (!String(fd.get('login')).trim() || !fd.get('password')) throw new Error('L’identifiant et le mot de passe sont nécessaires.');
+    const j = await api('/api/users', { login:String(fd.get('login')).trim(), password:fd.get('password'), email:String(fd.get('email')).trim(), role:fd.get('role'), notify:fd.get('notify') === 'on' });
+    E.comptes = j.users || []; dessinerComptes(); dire('Compte créé.');
+  });
+});
+$('btnMail').addEventListener('click', async (e) => {
+  const b = e.currentTarget; b.disabled = true; b.textContent = 'Envoi en cours…';
+  try { const j = await api('/api/test-mail'); dire('Courriel d’essai envoyé à ' + (j.to || 'personne') + '.'); }
+  catch (x) { dire('Le courriel d’essai n’est pas parti : ' + x.message, true); }
+  b.disabled = false; b.textContent = 'Envoyer un courriel d’essai';
+});
+
+/* ---------- Paramètres ---------- */
+// l : libellé (repris par le journal), t : bool, texte, nombre, choix ou secret.
+const CHAMPS = {
+  orgName:{ l:'Nom de la ville ou de l’organisation', t:'texte', aide:'Affiché sur la page neutre, sur l’accès distant et dans cette console.' },
+  orgDomain:{ l:'Domaines de l’organisation', t:'texte', aide:'Un ou plusieurs, séparés par des virgules. Le premier complète un identifiant saisi sans domaine.', ph:'ville.example, ecoles.example', requis:true },
+  mailTheme:{ l:'Leurre de messagerie', t:'choix', choix:[['outlook', 'Outlook'], ['neutre', 'Page neutre']], habillage:'outlook' },
+  vpnTheme:{ l:'Leurre VPN', t:'choix', choix:[['sophos', 'Sophos'], ['neutre', 'Page neutre']], habillage:'sophos' },
+  mdpControle:{ l:'Comparer chaque saisie à la politique', t:'bool' },
+  mdpLongueur:{ l:'Longueur minimale', t:'nombre', min:1, max:128, aide:'De 1 à 128 caractères.' },
+  mdpCategories:{ l:'Types de caractères exigés', t:'nombre', min:1, max:4, aide:'De 1 à 4, parmi minuscules, majuscules, chiffres et autres.' },
+  mdpIdentifiant:{ l:'Interdire l’identifiant dans le mot de passe', t:'bool' },
+  mdpInterdits:{ l:'Mots interdits', t:'texte', aide:'Séparés par des virgules.', ph:'mairie, ville, 2027' },
+  adEnabled:{ l:'Vérifier si le compte existe dans l’annuaire', t:'bool', aide:'Lecture seule, sans mot de passe.' },
+  adValidate:{ l:'Vérifier aussi le mot de passe saisi', t:'bool', aide:'Le relais l’essaie sur le compte réel, avec ses garde-fous contre le verrouillage.' },
+  adBrokerUrl:{ l:'Adresse de l’API de vérification (relais)', t:'texte', ph:'https://relais.exemple.lan:8099', url:true },
+  adBrokerToken:{ l:'Clé d’accès au relais', t:'secret' },
+  adAutoDisable:{ l:'Désactiver le compte dont le mot de passe est valide', t:'bool', aide:'Action réelle sur un compte réel, sans intervention humaine. Le relais reste en simulation tant que vous ne l’avez pas levée chez lui.' },
+  adAutoDisableExclude:{ l:'Comptes jamais désactivés', t:'texte', aide:'Identifiants séparés par des virgules : vos comptes d’administration et d’essai.', ph:'p.martin, admin.essai' },
+  pwnedPasswords:{ l:'Mots de passe déjà fuités', t:'bool', aide:'Have I Been Pwned, gratuit. Seul un fragment d’empreinte est envoyé.' },
+  geoip:{ l:'Pays et opérateur de l’adresse IP', t:'bool', aide:'ipwho.is reçoit l’adresse IP source.' },
+  hibpBreaches:{ l:'Fuites où l’adresse saisie apparaît', t:'bool', aide:'Have I Been Pwned, clé payante. L’adresse de courriel saisie est envoyée.' },
+  hibpApiKey:{ l:'Clé Have I Been Pwned', t:'secret' },
+  abuseipdb:{ l:'AbuseIPDB', t:'bool', aide:'Score d’abus de l’adresse IP. Clé nécessaire.' },
+  abuseipdbKey:{ l:'Clé AbuseIPDB', t:'secret' },
+  ipDnsbl:{ l:'Listes noires DNS', t:'bool', aide:'Spamhaus, Barracuda, SpamCop, UCEPROTECT.' },
+  ipTor:{ l:'Nœuds de sortie Tor', t:'bool', aide:'Liste publique téléchargée, rien n’est envoyé.' },
+  ipGreynoise:{ l:'GreyNoise', t:'bool', aide:'Reconnaît les robots qui balaient Internet.' },
+  ipStopforumspam:{ l:'StopForumSpam', t:'bool' },
+  ipVirustotal:{ l:'VirusTotal', t:'bool', aide:'Clé gratuite, 500 demandes par jour.' },
+  ipVirustotalKey:{ l:'Clé VirusTotal', t:'secret' },
+  ipOtx:{ l:'AlienVault OTX', t:'bool', aide:'Clé gratuite.' },
+  ipOtxKey:{ l:'Clé AlienVault OTX', t:'secret' },
+  credHudson:{ l:'Hudson Rock', t:'bool', aide:'Postes infectés par un voleur d’identifiants.' },
+  credProxynova:{ l:'ProxyNova', t:'bool', aide:'Listes publiques d’identifiants et de mots de passe.' },
+  credLeakcheckPublic:{ l:'LeakCheck, accès public', t:'bool', aide:'Sources et nombre de fuites, sans mot de passe.' },
+  credXposed:{ l:'XposedOrNot', t:'bool' },
+  credLeakcheck:{ l:'LeakCheck, avec clé', t:'bool' },
+  credLeakcheckKey:{ l:'Clé LeakCheck', t:'secret' },
+  credDehashed:{ l:'DeHashed', t:'bool' },
+  credDehashedKey:{ l:'Clé DeHashed', t:'secret' },
+};
+const SECTIONS = [
+  { id:'organisation', titre:'Organisation', corps:['orgName', 'orgDomain'] },
+  { id:'portails', titre:'Portails', intro:'L’apparence de chaque leurre change dès l’enregistrement.',
+    corps:['mailTheme', 'vpnTheme', { avis:'Un habillage de produit reprend la marque et l’apparence de son éditeur, qui lui appartiennent. Vérifiez vos droits avant de l’exposer : voir le guide, chapitre « Cadre légal ». La page neutre ne porte aucune marque.' }] },
+  { id:'politique', titre:'Politique de mot de passe', intro:'Indiquez les règles de vos vrais comptes. Un mot de passe saisi qui les respecte mérite plus d’attention ; un autre ne peut pas être celui d’un compte à jour. Seules les nouvelles saisies sont comparées.',
+    corps:['mdpControle', { duo:['mdpLongueur', 'mdpCategories'] }, 'mdpIdentifiant', 'mdpInterdits'] },
+  { id:'annuaire', titre:'Vérification dans l’annuaire', intro:'Le leurre fonctionne seul en DMZ, sans cette liaison : les mots de passe saisis ne sont alors pas vérifiés. Pour la brancher : l’API de vérification (le relais) est sur le réseau interne, il faut ouvrir une règle de pare-feu de la DMZ vers elle. La clé de l’API d’annuaire reste sur le relais et ne se saisit jamais ici.',
+    corps:['adEnabled', 'adValidate', 'adBrokerUrl', 'adBrokerToken', { risque:['adAutoDisable', 'adAutoDisableExclude'] }] },
+  { id:'enrichissement', titre:'Enrichissement', intro:'Chaque source activée reçoit l’adresse IP ou l’adresse de courriel concernée. Une clé enregistrée n’est jamais réaffichée.',
+    corps:[{ h:'Mot de passe et origine' }, 'pwnedPasswords', 'geoip',
+      { h:'Réputation de l’adresse IP' }, 'ipDnsbl', 'ipTor', 'ipGreynoise', 'ipStopforumspam', 'abuseipdb', 'abuseipdbKey', 'ipVirustotal', 'ipVirustotalKey', 'ipOtx', 'ipOtxKey',
+      { h:'Fuites où l’adresse apparaît' }, 'hibpBreaches', 'hibpApiKey',
+      { h:'Fuites de mots de passe des comptes internes', aide:'Une demande par adresse interne. Le mot de passe saisi est comparé sur place aux fuites connues du compte.' },
+      'credHudson', 'credProxynova', 'credLeakcheckPublic', 'credXposed', 'credLeakcheck', 'credLeakcheckKey', 'credDehashed', 'credDehashedKey'] },
+];
+const P = { serveur:null, habillages:{}, ctl:{} };
+async function chargerReglages(){
+  if (P.serveur && modifications().n) return;       // une saisie en cours n'est jamais écrasée
+  try {
+    const j = await api('/api/settings');
+    P.serveur = j.settings || {}; P.habillages = j.habillages || {};
+    if (!$('pForm').children.length) construireReglages();
+    remplirReglages();
+  } catch (e) { dire(e.message, true); }
+}
+function controle(id){
+  const c = CHAMPS[id], nom = 'p-' + id;
+  if (!(id in P.serveur)) return null;               // champ que ce serveur ne connaît pas : non proposé
+  if (c.t === 'bool') {
+    const i = h('input', { type:'checkbox', role:'switch', id:nom });
+    P.ctl[id] = { lire:() => i.checked, ecrire:(v) => { i.checked = v === true; }, el:i };
+    return h('label', { class:'inter' }, i, h('span', {}, h('span', { class:'l', text:c.l }), c.aide ? h('span', { class:'aide', text:c.aide }) : null));
+  }
+  if (c.t === 'choix') {
+    const radios = c.choix.map(([v, n]) => [v, h('input', { type:'radio', name:nom, value:v }), n]);
+    const note = h('span', { class:'aide', style:'margin-top:6px' });
+    P.ctl[id] = {
+      lire:() => (radios.find((r) => r[1].checked) || radios[0])[0],
+      ecrire:(v) => {
+        for (const r of radios) r[1].checked = r[0] === v;
+        const absent = !P.habillages[c.habillage];
+        radios[0][1].disabled = absent;
+        note.textContent = absent ? 'L’habillage ' + c.choix[0][1] + ' n’est pas présent sur cette installation.' : '';
+      },
+      el:radios[0][1],
+    };
+    return h('fieldset', { class:'champ', style:'border:0;padding:0;margin:0 0 16px;min-width:0' }, h('legend', { class:'l', style:'padding:0;font-weight:600;margin-bottom:6px', text:c.l }),
+      h('div', { class:'choix' }, radios.map(([, i, n]) => h('label', {}, i, n))), note);
+  }
+  if (c.t === 'secret') {
+    const i = h('input', { class:'saisie mono', type:'password', id:nom, autocomplete:'new-password', 'aria-describedby':nom + '-etat' });
+    const etat = h('span', { class:'aide', id:nom + '-etat' });
+    const eff = h('input', { type:'checkbox' });
+    const ligneEff = h('label', { class:'effacer' }, eff, 'Effacer la clé enregistrée');
+    eff.addEventListener('change', () => { i.disabled = eff.checked; if (eff.checked) i.value = ''; });
+    P.ctl[id] = {
+      lire:() => (eff.checked ? null : i.value),
+      ecrire:(v) => {
+        i.value = ''; i.disabled = false; eff.checked = false;
+        const ok = !!(v && v.configured);
+        etat.textContent = ok ? 'Enregistrée (' + v.preview + '). Laissez vide pour la garder.' : 'Aucune clé enregistrée.';
+        ligneEff.hidden = !ok;
+      },
+      secret:true, el:i,
+    };
+    return h('div', { class:'champ' }, h('label', { class:'l', for:nom, text:c.l }), etat, i, ligneEff);
+  }
+  const err = h('span', { class:'erreur', id:nom + '-err' });
+  const i = h('input', { class:'saisie', id:nom, type:c.t === 'nombre' ? 'number' : 'text', inputmode:c.t === 'nombre' ? 'numeric' : c.url ? 'url' : null,
+    min:c.min, max:c.max, placeholder:c.ph || null, autocapitalize:'none', spellcheck:'false', 'aria-describedby':nom + '-err' });
+  P.ctl[id] = { lire:() => (c.t === 'nombre' ? (i.value.trim() === '' ? NaN : Number(i.value)) : i.value.trim()), ecrire:(v) => { i.value = v == null ? '' : v; }, el:i, err };
+  return h('div', { class:'champ' }, h('label', { class:'l', for:nom, text:c.l }), c.aide ? h('span', { class:'aide', text:c.aide }) : null, i, err);
+}
+function corpsReglages(liste){
+  return liste.map((x) => {
+    if (typeof x === 'string') return controle(x);
+    if (x.h) return [h('h3', { text:x.h }), x.aide ? h('p', { class:'aide', style:'margin-bottom:8px', text:x.aide }) : null];
+    if (x.avis) return h('p', { class:'avis', text:x.avis });
+    if (x.duo) return h('div', { class:'duo' }, corpsReglages(x.duo));
+    if (x.risque) return h('div', { class:'risque' }, corpsReglages(x.risque));
+    return null;
+  });
+}
+function construireReglages(){
+  $('pSommaire').replaceChildren(...SECTIONS.map((sec) => h('a', { href:'#parametres', text:sec.titre,
+    onclick:(e) => { e.preventDefault(); $('p-sec-' + sec.id).scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); } })));
+  $('pForm').replaceChildren(...SECTIONS.map((sec) => h('section', { class:'bloc', id:'p-sec-' + sec.id },
+    h('h2', { text:sec.titre }), sec.intro ? h('p', { class:'aide', text:sec.intro }) : null, corpsReglages(sec.corps))));
+  $('pForm').addEventListener('input', etatEnreg);
+  $('pForm').addEventListener('change', etatEnreg);
+  $('pForm').addEventListener('submit', (e) => { e.preventDefault(); enregistrer(); });
+  const url = P.ctl.adBrokerUrl;
+  if (url) url.el.addEventListener('input', () => { url.err.textContent = /^http:/i.test(url.el.value.trim()) ? 'En http, la clé et les mots de passe circulent en clair jusqu’au relais.' : ''; });
+}
+function remplirReglages(){
+  for (const id in P.ctl) {
+    P.ctl[id].ecrire(P.serveur[id]);
+    if (P.ctl[id].err) { P.ctl[id].err.textContent = ''; P.ctl[id].el.removeAttribute('aria-invalid'); }
+  }
+  etatEnreg();
+}
+function modifications(){
+  const patch = {}; let n = 0;
+  if (!P.serveur) return { patch, n };
+  for (const id in P.ctl) {
+    const c = P.ctl[id], v = c.lire();
+    if (c.secret) { if (v === null || v !== '') { patch[id] = v; n++; } continue; }
+    const avant = P.serveur[id];
+    if (CHAMPS[id].t === 'nombre' ? !Object.is(v, Number(avant)) : v !== avant) { patch[id] = v; n++; }
+  }
+  return { patch, n };
+}
+function etatEnreg(){
+  const { n } = modifications();
+  $('enreg').hidden = !n;
+  $('enregTxt').className = 'txt';
+  if (n) $('enregTxt').textContent = pluriel(n, 'modification', 'modifications') + ' à enregistrer';
+}
+function annulerReglages(){ if (P.serveur && $('pForm').children.length) remplirReglages(); }
+function refuser(id, message){
+  const c = P.ctl[id];
+  c.err.textContent = message; c.el.setAttribute('aria-invalid', 'true'); c.el.focus();
+  c.el.addEventListener('input', () => { c.err.textContent = ''; c.el.removeAttribute('aria-invalid'); }, { once:true });
+}
+async function enregistrer(){
+  const { patch, n } = modifications();
+  if (!n) return;
+  for (const id in patch) {
+    const c = CHAMPS[id];
+    if (c.t === 'nombre' && !(Number.isInteger(patch[id]) && patch[id] >= c.min && patch[id] <= c.max)) return refuser(id, 'Indiquez un nombre entier de ' + c.min + ' à ' + c.max + '.');
+    if (c.requis && !patch[id]) return refuser(id, 'Ce champ est nécessaire.');
+  }
+  if (patch.adAutoDisable === true && !await confirmer({ titre:'Activer la désactivation automatique ?',
+    texte:'Dès qu’un mot de passe saisi sera valide dans l’annuaire, le compte réel sera désactivé sans intervention humaine. Vérifiez que vos comptes d’administration et d’essai figurent dans « Comptes jamais désactivés ».', action:'Activer', danger:true })) return;
+  const b = $('btnEnreg'); b.disabled = true;
+  try {
+    const j = await api('/api/settings', patch);
+    P.serveur = j.settings || P.serveur;
+    remplirReglages();
+    dire('Paramètres enregistrés.');
+    if ('orgName' in patch) nommer(P.serveur.orgName);
+    if ('orgDomain' in patch || 'orgName' in patch) api('/api/exec').then((x) => { E.exec = x; }).catch(() => {});
+  } catch (e) {
+    $('enregTxt').textContent = 'Rien n’a été enregistré : ' + e.message + '.';
+    $('enregTxt').className = 'txt erreur';
+  }
+  b.disabled = false;
+}
+$('btnEnreg').addEventListener('click', enregistrer);
+$('btnAnnuler').addEventListener('click', annulerReglages);
+window.addEventListener('beforeunload', (e) => { if (modifications().n) e.preventDefault(); });
+
+/* ---------- Journal ---------- */
+const VALEURS = { true:'activé', false:'désactivé', outlook:'Outlook', sophos:'Sophos', neutre:'page neutre', remplacé:'remplacée', effacé:'effacée' };
+const ACTIONS = { verifier:'vérification demandée', 'mettre-a-jour':'installation demandée' };
+function traduireDetail(e){
+  if (!e.detail) return [];
+  if (e.action === 'mise à jour') return [ACTIONS[e.detail] || e.detail];
+  if (e.action !== 'réglages modifiés') return [e.detail];
+  const lignes = [];
+  for (const bout of e.detail.split(' ; ')) {        // « mailTheme : outlook → neutre » devient « Leurre de messagerie : Outlook → page neutre »
+    const m = /^(\w+) : ([\s\S]*)$/.exec(bout);
+    if (m && Object.hasOwn(CHAMPS, m[1])) lignes.push(CHAMPS[m[1]].l + ' : ' + m[2].split(' → ').map((v) => (Object.hasOwn(VALEURS, v) ? VALEURS[v] : v)).join(' → '));
+    else if (lignes.length) lignes[lignes.length - 1] += ' ; ' + bout;
+    else lignes.push(bout);
+  }
+  return lignes;
+}
+const ROLES = { admin:'administrateur', read:'lecture' };
+const majuscule = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Action');
+async function chargerJournal(){
+  try {
+    const j = await api('/api/journal');
+    E.journal = (j.journal || []).map((e, i, l) => ({ ...e, k:e.ts + '|' + (l.length - i), lignes:traduireDetail(e), refus:e.ok === false || /refus/i.test(e.action || '') }));
+    $('jChapo').textContent = 'Connexions à la console et modifications. Lecture seule, conservé ' + pluriel(j.jours, 'jour', 'jours') + '.'
+      + (E.journal.length >= 1000 ? ' Les 1 000 dernières lignes sont affichées.' : '');
+    const sel = $('jAction'), choisi = sel.value;
+    sel.replaceChildren(h('option', { value:'', text:'Toutes les actions' }), ...[...new Set(E.journal.map((e) => e.action || ''))].sort().map((a) => h('option', { value:a, text:majuscule(a) })));
+    sel.value = choisi;
+    dessinerJournal();
+  } catch (e) { dire(e.message, true); }
+}
+function dessinerJournal(){
+  if (!E.journal) return;
+  const q = $('jQ').value.trim().toLowerCase(), act = $('jAction').value, refus = $('jRefus').getAttribute('aria-pressed') === 'true';
+  const l = E.journal.filter((e) => (!act || e.action === act) && (!refus || e.refus)
+    && (!q || [e.qui, e.ip, e.action, ...e.lignes].filter(Boolean).join('\n').toLowerCase().includes(q)));
+  const nRefus = E.journal.filter((e) => e.refus).length;
+  $('jCompte').replaceChildren(pluriel(l.length, 'ligne', 'lignes') + (l.length !== E.journal.length ? ' sur ' + nb(E.journal.length) : '') + '. ',
+    nRefus ? h('span', { class:'erreur', text:nb(nRefus) + ' refus sur la période.' }) : 'Aucun refus.');
+  majListe($('jListe'), l.slice(0, E.jLimite), (e) => e.k, (e) => e.k, (e) => h('li', { class:'jl' + (e.refus ? ' refus' : '') },
+    h('span', { class:'act' }, majuscule(e.action), e.refus ? [' ', etq('Refusé', 'alerte')] : null),
+    quand(e.ts),
+    h('span', { class:'par' }, e.qui ? [h('span', { class:'mono', text:e.qui }), e.role ? ' (' + (ROLES[e.role] || e.role) + ')' : ''] : 'Compte inconnu',
+      e.ip ? [' depuis ', h('span', { class:'mono', text:e.ip })] : null),
+    e.lignes.length ? h('ul', { class:'det puces' }, e.lignes.map((t) => h('li', { text:t }))) : null));
+  $('jBloc').hidden = !l.length;
+  $('jPlus').hidden = l.length <= E.jLimite;
+}
+$('jQ').addEventListener('input', () => { E.jLimite = 100; dessinerJournal(); });
+$('jAction').addEventListener('change', () => { E.jLimite = 100; dessinerJournal(); });
+$('jRefus').addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); E.jLimite = 100; dessinerJournal(); });
+$('jPlus').firstChild.addEventListener('click', () => { E.jLimite += 200; dessinerJournal(); });
+
+/* ---------- Mise à jour ---------- */
+function suivreMaj(){
+  lireMaj();
+  clearInterval(E.minuteurMaj);
+  E.minuteurMaj = setInterval(() => { if (!document.hidden) lireMaj(); }, 5000);
+}
+async function lireMaj(erreur){
+  let e = null;
+  try { e = await api('/api/maj'); E.maj = e; pastille('maj', e.retard ? '1' : '', true); } catch { /* le honeypot redémarre peut-être */ }
+  if (E.vue !== 'maj') return;
+  if (erreur) E.erreurMaj = erreur; else if (erreur === null) E.erreurMaj = null;
+  poser($('mBloc'), JSON.stringify([e, E.erreurMaj || null]), () => {
+    if (!e) return h('p', { class:'doux', role:'status', text:'Le honeypot redémarre ou ne répond pas. Nouvel essai dans quelques secondes.' });
+    const occupe = e.enAttente || e.etape === 'en cours';
+    const lignes = [ligne('Version installée', h('b', { text:e.installee || e.version }))];
+    const suite = [];
+    if (!e.service) {
+      suite.push(h('p', { style:'padding:10px 12px;border-radius:8px;background:var(--creux);margin-top:16px' },
+        'Le service de mise à jour n’est pas actif sur le serveur. Pour l’installer, lancez dans le dossier du honeypot : ',
+        h('span', { class:'secret', text:'sudo outils/installer-mise-a-jour.sh' }), ' Voir le guide, rubrique « Mettre à jour ».'));
+    } else {
+      lignes.push(ligne('Dernière version', e.disponible || 'inconnue', e.retard ? [' ', etq('Nouvelle version', 'attention')] : null),
+        ligne('Dernier contrôle', e.le ? dateLongue(e.le) : 'jamais'),
+        ligne('État', e.enAttente ? 'Demande transmise, prise en compte dans la minute.' : (e.message || e.etape || 'inconnu')));
+      if ((e.nouveautes || []).length) suite.push(h('h2', { class:'titre2', style:'margin:20px 0 4px', text:'Ce qui change' }), h('ul', { class:'puces' }, e.nouveautes.map((n) => h('li', { text:n }))));
+      suite.push(h('div', { class:'rang', style:'margin-top:20px' },
+        e.retard ? h('button', { type:'button', class:'bouton principal', disabled:!!occupe, text:'Installer la mise à jour', onclick:() => demanderMaj('mettre-a-jour') }) : null,
+        h('button', { type:'button', class:'bouton', disabled:!!occupe, text:'Vérifier maintenant', onclick:() => demanderMaj('verifier') })),
+        h('p', { class:'aide', style:'margin-top:12px', text:'Pendant l’installation, les leurres sont coupés quelques instants. Captures et réglages sont conservés. Si la nouvelle version ne démarre pas, l’ancienne est remise.' }));
+    }
+    if (E.erreurMaj) suite.push(h('p', { class:'erreur', role:'alert', style:'margin-top:12px', text:E.erreurMaj }));
+    return [h('dl', { class:'kv' }, lignes), suite];
+  });
+}
+async function demanderMaj(action){
+  if (action === 'mettre-a-jour' && !await confirmer({ titre:'Installer la mise à jour ?', texte:'Les leurres seront coupés quelques instants. Si la nouvelle version ne démarre pas, l’ancienne est remise.', action:'Installer' })) return;
+  let m = null;
+  try { await api('/api/maj', { action }); } catch (e) { m = e.message; }
+  lireMaj(m);
+}
+
+/* ---------- Version, nouveautés, thème ---------- */
+$('btnVersion').addEventListener('click', async () => {
+  try {
+    const j = await api('/api/nouveautes');
+    const groupe = (nom, l) => ((l || []).length ? [h('h3', { style:'font-size:14px;font-weight:650;margin:10px 0 2px', text:nom }), h('ul', { class:'puces' }, l.map((t) => h('li', { text:t })))] : null);
+    ouvrir(fenetre('Nouveautés', (j.versions || []).map((v, i) => h('section', { style:i ? 'margin-top:20px;padding-top:16px;border-top:1px solid var(--trait)' : null },
+      h('div', { class:'rang' }, h('b', { style:'font-size:17px', text:'Version ' + v.version }), v.version === j.version ? etq('installée', 'bon') : null,
+        h('span', { class:'pousse doux', text:v.date ? new Date(v.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { dateStyle:'long' }) : '' })),
+      groupe('Nouveautés', v.nouveautes), groupe('Améliorations', v.ameliorations), groupe('Corrections', v.corrections)))));
+  } catch (e) { dire(e.message, true); }
+});
+const THEMES = ['auto', 'light', 'dark'], NOM_THEME = { auto:'Thème automatique', light:'Thème clair', dark:'Thème sombre' };
+function appliquerTheme(t){
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  $('btnTheme').title = NOM_THEME[t] + '. Appuyez pour changer.';
+  $('btnTheme').setAttribute('aria-label', NOM_THEME[t] + '. Changer de thème.');
+}
+$('btnTheme').append(icone('theme'));
+$('btnTheme').addEventListener('click', () => { const t = THEMES[(THEMES.indexOf(lire('hp.theme', 'auto')) + 1) % 3]; garder('hp.theme', t); appliquerTheme(t); dire(NOM_THEME[t] + '.'); });
+appliquerTheme(THEMES.includes(lire('hp.theme', 'auto')) ? lire('hp.theme', 'auto') : 'auto');
+
+/* ---------- Démarrage ---------- */
+(async function demarrer(){
+  try { E.moi = await api('/api/me'); } catch (e) { E.panne = e.message; }
+  $('btnVersion').textContent = E.moi.version ? 'v' + E.moi.version : 'Nouveautés';
+  $('moi').textContent = E.moi.user ? E.moi.user + (admin() ? ', administrateur' : ', lecture') : '';
+  construireNav();
+  synchroniserFiltres();
+  if (matchMedia('(min-width:900px)').matches) basculerFiltres(true);
+  await aller();
+  dessinerPied();
+  if (admin()) lireMaj();
+  setInterval(() => {
+    if (document.hidden) return;
+    if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else rafraichirHeures();
+  }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (E.vue === 'synthese' || E.vue === 'tentatives')) chargerCaptures(); });
+})();
+</script>
+</body>
+</html>

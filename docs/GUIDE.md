@@ -280,13 +280,27 @@ dans `data/settings.json`, l'emporte alors sur `config.json`. Les autres ne sont
 | `admin.user`, `admin.password` | compte principal | 20 caractères ou plus |
 | `admin.port` | port réservé à la console ; absent, elle partage celui du leurre | toujours le renseigner |
 | `admin.host` | adresse d'écoute de la console | `0.0.0.0` avec Docker, `127.0.0.1` sans |
+| `admin.mfa` | double authentification des administrateurs | `true` |
 | `admin.journalDays` | durée de conservation du journal de la console, en jours | 365 |
 
 Avec Docker, `ADMIN_BIND` choisit l'adresse du serveur qui publie la console, et `BIND`, `PORT`,
 `VPN_BIND` et `VPN_PORT` celles des leurres. Écrivez-les dans un fichier `.env`. Dix mots de passe
 refusés bloquent une adresse pendant 15 minutes.
 
-Créez un compte par personne (« Comptes »). Le rôle « lecture » ne voit jamais un mot de passe en clair
+**Double authentification.** Les administrateurs saisissent en plus un code à 6 chiffres, donné par une application
+(Microsoft Authenticator, Google Authenticator…). À la première connexion, la console présente la clé à ajouter :
+**connectez-vous dès la mise en service**, car c'est la première personne connue du mot de passe qui inscrit son
+téléphone. La session dure 12 heures ; cinq codes refusés bloquent le compte 15 minutes. La machine doit être à
+l'heure (NTP). Le rôle « lecture » n'y est pas soumis.
+
+Téléphone perdu, depuis le serveur :
+
+```bash
+docker compose exec honeypot node outils/mfa-reset.js admin
+```
+
+Créez un compte par personne (« Comptes »). Seuls les administrateurs voient un mot de passe conservé en entier ; le rôle « lecture » n'en voit que les deux
+premiers caractères
 et ne modifie rien.
 
 **Journal.** La console note les connexions, les refus et chaque modification : qui, quand, depuis quelle
@@ -546,7 +560,7 @@ docker compose logs --tail 50 honeypot
 Comparez `config.example.json` au vôtre : un réglage absent garde son ancien comportement. Mettez aussi
 l'image de base à jour chaque mois avec `docker compose build --pull`.
 
-**Sauvegarder** : `config.json` et le dossier `data` (captures, comptes, canaris, clés, journal). La sauvegarde
+**Sauvegarder** : `config.json` et le dossier `data` (captures, comptes, canaris, clés, journal, double authentification). La sauvegarde
 contient des données personnelles et des secrets : chiffrez-la, et appliquez-lui la même durée de
 conservation.
 
@@ -570,6 +584,7 @@ sa clé.
 |---|---|
 | Le conteneur redémarre sans cesse, `EACCES` sur `config.json` | le fichier n'est pas lisible par l'identifiant 1000 (§ 5.2) |
 | Console : 401 avec le bon mot de passe | c'est encore celui du modèle |
+| Console : code toujours refusé | heure du serveur ou du téléphone fausse ; sinon `outils/mfa-reset.js` |
 | Console : 429 | dix refus depuis cette adresse ; attendre 15 minutes ou redémarrer |
 | Console : 404 | elle a son propre port (`admin.port`), ou le chemin est faux |
 | Console : 403 « origine refusée » | le proxy devant la console change l'en-tête `Host` ; le conserver |

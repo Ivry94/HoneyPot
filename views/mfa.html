@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Vérification</title>
+<style>
+  :root{color-scheme:light dark}
+  body{margin:0;font:16px/1.5 system-ui,sans-serif;background:Canvas;color:CanvasText;display:grid;place-items:center;min-height:100vh}
+  main{width:min(360px,100vw - 32px);padding:16px 0}
+  h1{font-size:1.35rem;margin:0 0 8px}
+  code{display:block;font-size:1.05rem;word-spacing:.3em;padding:10px;border:1px dashed GrayText;border-radius:6px;user-select:all;overflow-wrap:anywhere}
+  input,button{box-sizing:border-box;width:100%;font:inherit;padding:12px;border-radius:6px;margin-top:10px}
+  input{border:1px solid GrayText;font-size:1.5rem;letter-spacing:.35em;text-align:center}
+  button{border:0;background:#1d4ed8;color:#fff;cursor:pointer}
+  .erreur{color:#c62828;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Double authentification</h1>
+  {{inscription}}
+  <p>Saisissez le code à 6 chiffres de votre application.</p>
+  <p class="erreur" role="alert">{{erreur}}</p>
+  <form method="post" action="{{base}}/mfa">
+    <label for="code">Code</label>
+    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus>
+    <button type="submit">Vérifier</button>
+  </form>
+</main>
+</body>
+</html>

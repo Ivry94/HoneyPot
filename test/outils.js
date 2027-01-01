@@ -34,7 +34,7 @@ export async function honeypot(t, modif = () => {}, avant = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-'));
   const cfg = JSON.parse(fs.readFileSync(path.join(RACINE, 'config.example.json'), 'utf8'));
   Object.assign(cfg, { port: await portLibre(), host: '127.0.0.1' });
-  Object.assign(cfg.admin, { path: '/_secret', password: 'mot-de-passe-d-essai', port: await portLibre(), host: '127.0.0.1' });
+  Object.assign(cfg.admin, { path: '/_secret', password: 'mot-de-passe-d-essai', mfa: false, port: await portLibre(), host: '127.0.0.1' });
   Object.assign(cfg.portals.vpn, { host: '127.0.0.1', port: await portLibre() });
   Object.assign(cfg.enrichment, { pwnedPasswords: false, geoip: false });
   cfg.branding.orgDomain = 'essai.invalid';

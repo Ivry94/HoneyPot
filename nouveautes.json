@@ -1,11 +1,25 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Double authentification des administrateurs",
+      "Nouvelle console, utilisable au téléphone",
+      "Écrans des paramètres, du journal et des nouveautés",
+      "Numéro de version et guide accessibles en permanence"
+    ],
+    "ameliorations": [
+      "Mots de passe conservés : entiers pour les administrateurs, tronqués pour les autres comptes"
+    ],
+    "corrections": []
+  },
+  {
     "version": "1.3.0",
     "date": "2027-01-01",
     "nouveautes": [
-      "Nom de la ville, domaines, habillages et politique de mot de passe réglables à chaud (écrans dans la console à venir)",
+      "Nom de la ville, domaines, habillages et politique de mot de passe réglables à chaud",
       "Politique de mot de passe : chaque saisie est comparée à vos règles",
-      "Journal des connexions à la console et des modifications (écran à venir)"
+      "Journal des connexions à la console et des modifications"
     ],
     "ameliorations": [
       "Leurres indexables par les moteurs, console tenue hors des moteurs de recherche",

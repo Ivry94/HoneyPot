@@ -16,7 +16,8 @@
     "password": "CHANGE-MOI-vraiment",
     "port": 9090,
     "host": "0.0.0.0",
-    "journalDays": 365
+    "journalDays": 365,
+    "mfa": true
   },
 
   "capture": {

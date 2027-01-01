@@ -29,7 +29,9 @@ test('conservation en clair demandée : réservée aux administrateurs', async (
   for (const c of ['/api/attempts', '/api/exec', '/api/export.csv']) {
     const r = await fetch(h.console + c, { headers: lecteur });
     assert.equal(r.status, 200, c);
-    assert.ok(!(await r.text()).includes(SECRET), c);
+    const texte = await r.text();
+    assert.ok(!texte.includes(SECRET), c);
+    assert.ok(texte.includes(SECRET.slice(0, 2) + '••••••'), c + ' : vue tronquée');
   }
   assert.equal((await fetch(h.console + '/api/test-mail', { headers: lecteur })).status, 403);
   const csv = await (await h.admin('/api/export.csv')).text();

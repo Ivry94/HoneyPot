@@ -25,6 +25,7 @@ import { ipIntelEnabled, ipIntel } from './lib/ipintel.js';
 import { Users } from './lib/users.js';
 import { Settings, listeDomaines } from './lib/settings.js';
 import { Journal } from './lib/journal.js';
+import { Mfa, DUREE_SESSION } from './lib/mfa.js';
 import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
 import { MiseAJour } from './lib/maj.js';
@@ -62,16 +63,18 @@ setInterval(() => {
   if (p.tentatives || p.motsDePasse) console.log(`[purge] ${p.tentatives} tentative(s) et ${p.motsDePasse} mot(s) de passe effacés`);
 }, 3600000).unref();
 const users = new Users(DATA_DIR);
+const mfa = new Mfa(DATA_DIR);
+// Double authentification des administrateurs, active sauf « admin.mfa: false ».
+const MFA = !(cfg.admin && cfg.admin.mfa === false);
 const journal = new Journal(DATA_DIR, { jours: Number(cfg.admin && cfg.admin.journalDays) || 365 });
 // Paramètres d'intégration pilotables depuis la console (clés externes + relais AD).
 // Surcharge et applique à chaud, par-dessus config.json, les valeurs de data/settings.json.
 const settings = new Settings(DATA_DIR, cfg);
 
 const tpl = (name) => fs.readFileSync(path.join(__dirname, 'views', name), 'utf8');
-const dashTpl = tpl('dashboard.html');
+const consoleTpl = tpl('console.html'); // une seule page : synthèse, tentatives, réglages…
 const remoteTpl = tpl('portal-remote.html');
 const neutralTpl = tpl('portal-neutre.html');
-const execTpl = tpl('exec.html');
 
 // Habillage de chaque leurre, relu À CHAQUE REQUÊTE pour être pilotable depuis la console (volet
 // « Portails ») sans redémarrage : la valeur vit dans cfg.portals.*.theme, que les réglages surchargent.
@@ -145,6 +148,7 @@ const remoteHosts = () => (portails.remoteHosts || ['acces.' + domaines()[0]]).m
 // Comptes jamais désactivés automatiquement (admins, comptes de test…), même si validate+autoDisable sont actifs.
 const AUTODISABLE_EXCLUDE = new Set();
 const disabledOnce = new MapBornee(1000); // compte → résultat du 1er essai (le relais déduplique aussi)
+const ECHECS_CODE = new Debit(5, 15 * 60000);      // codes refusés, par compte
 const ECHECS_CONSOLE = new Debit(10, 15 * 60000);  // mots de passe refusés, par adresse
 const DEBIT_IP = new Debit(Number(cfg.capture.maxPerIpPerMinute) || 30, 60000);
 const DEBIT_TOTAL = new Debit(Number(cfg.capture.maxPerMinute) || 300, 60000);
@@ -172,9 +176,16 @@ function withRisk(list) {
 
 // Agrégats pour la VUE EXÉCUTIVE (synthèse direction) : KPI, courbe temporelle, répartition
 // du risque, top pays, top identifiants/mots de passe (tous vs ciblés @orgDomain).
+// Hors administrateurs, un mot de passe conservé ne se voit que tronqué : ses deux premiers caractères, suivis
+// de points en nombre fixe. Trop court, il est entièrement masqué.
+function tronquer(mdp) {
+  const c = [...String(mdp)];
+  return c.length < 6 ? '••••••' : c.slice(0, 2).join('') + '••••••';
+}
+
 function execStats(voirMotsDePasse) {
   const list = withRisk(store.all());
-  const mdp = (a) => (voirMotsDePasse && a.password) || (a.passwordLen
+  const mdp = (a) => a.password || (a.passwordLen
     ? `${a.passwordHash ? 'empreinte ' + a.passwordHash : 'masqué'} (${a.passwordLen} car.)` : null);
   const isOrg = (a) => estInterne(a.email);
   const targeted = list.filter(isOrg);
@@ -185,6 +196,10 @@ function execStats(voirMotsDePasse) {
     for (const a of arr) { const v = f(a); if (v) m.set(v, (m.get(v) || 0) + 1); }
     return [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([value, count]) => ({ value, count }));
   };
+
+  // Les mots de passe sont comptés entiers, puis tronqués à l'affichage pour qui n'est pas administrateur.
+  const conserves = new Set(list.map((a) => a.password).filter(Boolean));
+  const topMdp = (arr) => topBy(arr, mdp, 8).map((e) => (!voirMotsDePasse && conserves.has(e.value) ? { ...e, value: tronquer(e.value) } : e));
 
   // Courbe : tentatives par jour (ordre chronologique)
   const byDay = new Map();
@@ -217,8 +232,8 @@ function execStats(voirMotsDePasse) {
     topCountries: topBy(list, (a) => (a.geo && a.geo.country) || null, 7),
     topLoginsAll: topBy(list, (a) => a.username, 8),
     topLoginsTargeted: topBy(targeted, (a) => a.email, 8),
-    topPasswordsAll: topBy(list, mdp, 8),
-    topPasswordsTargeted: topBy(targeted, mdp, 8),
+    topPasswordsAll: topMdp(list),
+    topPasswordsTargeted: topMdp(targeted),
     gauge: { targeted: targeted.length, targetedLeaked: targeted.filter((a) => (a.pwnedCount || 0) > 0).length },
   };
 }
@@ -682,6 +697,46 @@ const PROTECTION_CONSOLE = {
   'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 
+const mfaTpl = tpl('mfa.html');
+const cookie = (req, nom) => (String(req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(nom + '=')) || '').slice(nom.length + 1);
+
+// Vrai si la session a déjà donné son code. Sinon répond ici : page de saisie (et d'inscription la première fois).
+function secondFacteur(req, res, sub, { auth, ip, body }) {
+  const login = auth.user;
+  if (sub !== '/mfa' && mfa.sessionValide(login, cookie(req, 'hp_mfa'))) return true;
+  if (sub.startsWith('/api/')) {
+    send(res, 401, JSON.stringify({ error: 'code de vérification demandé', mfa: true }), { 'Content-Type': 'application/json; charset=utf-8' });
+    return false;
+  }
+  let erreur = '';
+  if (sub === '/mfa' && req.method === 'POST') {
+    const qui = { qui: login, role: auth.role, ip };
+    if (ECHECS_CODE.atteint(login)) erreur = 'Trop de codes refusés. Réessayez dans 15 minutes.';
+    else {
+      const nouveau = !mfa.actif(login);
+      if (mfa.verifier(login, parseForm(body).code)) {
+        ECHECS_CODE.oublier(login);
+        if (nouveau) journal.noter({ ...qui, action: 'double authentification activée' });
+        const sur = cfg.https?.enabled || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+        send(res, 303, '', { 'Location': adminPath + '/', 'Set-Cookie': `hp_mfa=${mfa.session(login)}; Path=${adminPath}; Max-Age=${DUREE_SESSION}; HttpOnly; SameSite=Strict${sur}` });
+        return false;
+      }
+      ECHECS_CODE.prendre(login);
+      journal.noter({ ...qui, action: 'code refusé', ok: false });
+      erreur = 'Code refusé. Vérifiez l’heure de votre téléphone et saisissez le code affiché.';
+    }
+  }
+  let inscription = '';
+  if (!mfa.actif(login)) {
+    const secret = mfa.inscription(login);
+    const emetteur = encodeURIComponent(`Honeypot ${cfg.branding.orgName || ''}`.trim());
+    const lien = `otpauth://totp/${emetteur}:${encodeURIComponent(login)}?secret=${secret}&issuer=${emetteur}`;
+    inscription = `<p>Première connexion : ajoutez ce compte dans une application d’authentification (Microsoft Authenticator, Google Authenticator…). Sur votre téléphone, <a href="${esc(lien)}">ouvrez l’application</a>, ou saisissez cette clé :</p><code>${secret.match(/.{1,4}/g).join(' ')}</code>`;
+  }
+  send(res, 200, render(mfaTpl, { base: esc(adminPath), erreur: esc(erreur), inscription }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' });
+  return false;
+}
+
 async function handleAdmin(req, res, p) {
   for (const [k, v] of Object.entries(PROTECTION_CONSOLE)) res.setHeader(k, v);
   const ip = clientIp(req);
@@ -703,7 +758,6 @@ async function handleAdmin(req, res, p) {
   const isAdmin = auth.role === 'admin';
   const qui = { qui: auth.user, role: auth.role, ip };
   const noter = (action, detail) => journal.noter({ ...qui, action, detail });
-  journal.acces(qui);
   const json = { 'Content-Type': 'application/json; charset=utf-8' };
   const forbid = () => send(res, 403, JSON.stringify({ error: 'forbidden', need: 'admin' }), json);
 
@@ -711,6 +765,9 @@ async function handleAdmin(req, res, p) {
   if ((req.method !== 'GET' || sub === '/api/test-mail') && !memeOrigine(req)) {
     return send(res, 403, JSON.stringify({ error: 'origine refusée' }), json);
   }
+
+  if (MFA && isAdmin && !secondFacteur(req, res, sub, { auth, ip, body: sub === '/mfa' && req.method === 'POST' ? await readBody(req) : '' })) return;
+  journal.acces(qui);
 
   // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
   if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION }), json);
@@ -789,7 +846,7 @@ async function handleAdmin(req, res, p) {
   }
 
   if (sub === '/exec' || sub === '/exec/') {
-    return send(res, 200, render(execTpl, {
+    return send(res, 200, render(consoleTpl, {
       base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''),
     }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   }
@@ -797,7 +854,7 @@ async function handleAdmin(req, res, p) {
   // Console détaillée (tableau des tentatives) — désormais sous /detail ;
   // la racine de la console affiche la vue exécutive par défaut (voir le catch-all plus bas).
   if (sub === '/detail' || sub === '/detail/') {
-    return send(res, 200, render(dashTpl, {
+    return send(res, 200, render(consoleTpl, {
       base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''), domaine: esc(domaines().join(', ')),
     }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   }
@@ -825,7 +882,7 @@ async function handleAdmin(req, res, p) {
     if (!isAdmin) return forbid();
     const login = decodeURIComponent(sub.slice('/api/users/'.length, -'/delete'.length));
     const ok = users.remove(login);
-    if (ok) noter('compte supprimé', login);
+    if (ok) { mfa.retirer(login); noter('compte supprimé', login); }
     return send(res, ok ? 200 : 404, JSON.stringify({ ok, login, users: users.list() }), json);
   }
 
@@ -849,7 +906,7 @@ async function handleAdmin(req, res, p) {
 
   if (sub === '/api/attempts' || sub === '/api/attempts/') {
     // Plus récent d'abord, avec score de risque. Le mot de passe en clair est réservé aux administrateurs.
-    const tout = withRisk(store.all()).reverse().map((a) => (isAdmin ? a : { ...a, password: null }));
+    const tout = withRisk(store.all()).reverse().map((a) => (isAdmin || a.password == null ? a : { ...a, password: tronquer(a.password) }));
     const stats = store.stats();
     stats.highRisk = tout.filter((a) => a.risk.score >= 45).length;
     const data = tout.slice(0, 5000); // la page reste utilisable après un envoi massif ; l'export donne tout
@@ -889,7 +946,7 @@ async function handleAdmin(req, res, p) {
         ir.abuseScore == null ? '' : ir.abuseScore, ir.totalReports == null ? '' : ir.totalReports,
         ir.isTor == null ? '' : ir.isTor,
         a.username, a.email || '',
-        !isAdmin || a.password == null ? '' : a.password, a.passwordLen,
+        a.password == null ? '' : isAdmin ? a.password : tronquer(a.password), a.passwordLen,
         a.pwnedCount == null ? '' : a.pwnedCount,
         r.mxValid == null ? '' : r.mxValid, r.disposable == null ? '' : r.disposable,
         (r.breaches || []).map((b) => (typeof b === 'string' ? b : `${b.name} (${b.date || '?'})`)).join('|'),
@@ -913,7 +970,7 @@ async function handleAdmin(req, res, p) {
 
   // Page d'accueil par défaut de la console = VUE EXÉCUTIVE (synthèse direction).
   // La console détaillée reste accessible sous {adminPath}/detail.
-  return send(res, 200, render(execTpl, {
+  return send(res, 200, render(consoleTpl, {
     base: esc(adminPath),
     jbase: JSON.stringify(adminPath),
     org: esc(cfg.branding.orgName || ''),
