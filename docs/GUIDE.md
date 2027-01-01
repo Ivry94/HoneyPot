@@ -288,7 +288,7 @@ Avec Docker, `ADMIN_BIND` choisit l'adresse du serveur qui publie la console, et
 refusés bloquent une adresse pendant 15 minutes.
 
 **Double authentification.** Les administrateurs saisissent en plus un code à 6 chiffres, donné par une application
-(Microsoft Authenticator, Google Authenticator…). À la première connexion, la console présente la clé à ajouter :
+(Microsoft Authenticator, Google Authenticator…). À la première connexion, la console présente un QR code à scanner (et la clé à saisir) :
 **connectez-vous dès la mise en service**, car c'est la première personne connue du mot de passe qui inscrit son
 téléphone. La session dure 12 heures ; cinq codes refusés bloquent le compte 15 minutes. La machine doit être à
 l'heure (NTP). Le rôle « lecture » n'y est pas soumis.

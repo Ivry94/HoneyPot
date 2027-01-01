@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { code, base32, Mfa } from '../lib/mfa.js';
+import { matrice } from '../lib/qr.js';
 import { honeypot, RACINE } from './outils.js';
 
 const maintenant = () => Math.floor(Date.now() / 30000);
@@ -22,6 +24,7 @@ test('console : un administrateur donne son code, un compte « lecture » non', 
   const page = await (await h.admin('/')).text();
   const secret = page.match(/<code>([A-Z2-7 ]+)<\/code>/)[1].replace(/ /g, '');
   assert.equal((await (await h.admin('/')).text()).includes(secret.slice(0, 4)), true, 'même clé tant que non confirmée');
+  assert.match(page, /<svg class="qr"[^>]*viewBox/);
 
   assert.equal((await poster('000000' === code(secret, maintenant()) ? '111111' : '000000')).status, 200);
   assert.equal((await poster(code(secret, maintenant()), { headers: { origin: 'https://ailleurs.invalid' } })).status, 403);
@@ -61,4 +64,11 @@ test('fichier des secrets illisible : la console reste fermée', () => {
   const dir = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'mfa-'));
   fs.writeFileSync(path.join(dir, 'mfa.json'), '{cassé');
   assert.throws(() => new Mfa(dir).actif('admin'));
+});
+
+// Empreinte d'une matrice relue par un décodeur indépendant (jsQR) : toute dérive du générateur se voit.
+test('QR code : matrice inchangée, et texte trop long refusé', () => {
+  const m = matrice('otpauth://totp/Essai:admin?secret=JBSWY3DPEHPK3PXP&issuer=Essai');
+  assert.equal(createHash('sha256').update(JSON.stringify(m)).digest('hex'), '2f2cd2181a5e52d09a94c7d5abde15bb5c9dcfa18cb2e42f173a3d32a7e53db3');
+  assert.throws(() => matrice('x'.repeat(700)), /trop long/);
 });

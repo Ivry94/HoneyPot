@@ -26,6 +26,7 @@ import { Users } from './lib/users.js';
 import { Settings, listeDomaines } from './lib/settings.js';
 import { Journal } from './lib/journal.js';
 import { Mfa, DUREE_SESSION } from './lib/mfa.js';
+import { qrSvg } from './lib/qr.js';
 import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
 import { MiseAJour } from './lib/maj.js';
@@ -743,7 +744,7 @@ function secondFacteur(req, res, sub, { auth, ip, body }) {
     const secret = mfa.inscription(login);
     const emetteur = encodeURIComponent(`Honeypot ${cfg.branding.orgName || ''}`.trim());
     const lien = `otpauth://totp/${emetteur}:${encodeURIComponent(login)}?secret=${secret}&issuer=${emetteur}`;
-    inscription = `<p>Première connexion : ajoutez ce compte dans une application d’authentification (Microsoft Authenticator, Google Authenticator…). Sur votre téléphone, <a href="${esc(lien)}">ouvrez l’application</a>, ou saisissez cette clé :</p><code>${secret.match(/.{1,4}/g).join(' ')}</code>`;
+    inscription = `<p>Première connexion : ajoutez ce compte dans une application d’authentification (Microsoft Authenticator, Google Authenticator…) en scannant ce QR code.</p>${qrSvg(lien, 'QR code à scanner avec l’application d’authentification')}<p>Vous consultez cette page sur le téléphone ? <a href="${esc(lien)}">Ouvrez l’application</a>, ou saisissez cette clé :</p><code>${secret.match(/.{1,4}/g).join(' ')}</code>`;
   }
   send(res, 200, render(mfaTpl, { base: esc(adminPath), erreur: esc(erreur), inscription }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' });
   return false;
