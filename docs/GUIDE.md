@@ -533,6 +533,11 @@ copie, ou exigez des commits signés (`SIGNATURE=oui` dans `outils/mise-a-jour.s
 serveur). Le relais d'annuaire se met à jour à part. Journal : `maj/etat/journal.log`. Pour retirer la tâche :
 `sudo outils/installer-mise-a-jour.sh --retirer`.
 
+**Automatiquement.** Paramètres, « Mises à jour » (désactivé par défaut) : le serveur contrôle chaque nuit, et la
+version trouvée est installée dans les minutes qui suivent, au plus une tentative par jour. La tâche du serveur
+doit avoir été posée (ci-dessus). Vous installez alors du code sans le relire : qui contrôle le dépôt d'origine
+contrôle le honeypot. Suivez votre propre copie, ou exigez des commits signés.
+
 **Mettre à jour à la main**
 
 ```bash

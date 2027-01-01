@@ -29,7 +29,7 @@ import { Mfa, DUREE_SESSION } from './lib/mfa.js';
 import { qrSvg } from './lib/qr.js';
 import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
-import { MiseAJour } from './lib/maj.js';
+import { MiseAJour, installerSiDisponible } from './lib/maj.js';
 import { adresseClient, creerListe } from './lib/clientip.js';
 import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
@@ -151,6 +151,13 @@ const depot = () => (/^https:\/\//i.test(cfg.branding.repoUrl || '') ? cfg.brand
 const A_PROPOS = { licence: 'PolyForm Noncommercial 1.0.0', mention: 'Copyright Marc Chevalier', contact: 'marc@fbc.fr' };
 const NOUVEAUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'nouveautes.json'), 'utf8'));
 const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), VERSION);
+// Mise à jour automatique : on regarde toutes les dix minutes ce que le contrôle du serveur a trouvé.
+setInterval(() => {
+  try {
+    const v = installerSiDisponible(maj, cfg.maj?.auto === true, path.join(DATA_DIR, 'maj-auto.json'));
+    if (v) journal.noter({ qui: 'automatique', action: 'mise à jour', detail: `installation demandée : ${v}` });
+  } catch (e) { console.error('[maj] automatique :', e.message); }
+}, 10 * 60000).unref();
 // Noms d'hôte qui servent le portail « accès distant » à la racine (sinon : /acces-distant/).
 const remoteHosts = () => (portails.remoteHosts || ['acces.' + domaines()[0]]).map((h) => h.toLowerCase());
 // Comptes jamais désactivés automatiquement (admins, comptes de test…), même si validate+autoDisable sont actifs.

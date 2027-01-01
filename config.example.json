@@ -30,6 +30,10 @@
     "trustedProxy": ""
   },
 
+  "maj": {
+    "auto": false
+  },
+
   "passwordPolicy": {
     "enabled": true,
     "minLength": 12,

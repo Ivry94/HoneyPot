@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { MiseAJour } from '../lib/maj.js';
+import { MiseAJour, installerSiDisponible } from '../lib/maj.js';
 import { honeypot, RACINE } from './outils.js';
 
 const dossier = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'maj-')); for (const s of ['demandes', 'etat']) fs.mkdirSync(path.join(d, s)); return d; };
@@ -22,6 +22,20 @@ test('demande : refusée sans service, sans nouveauté, en double ou inconnue', 
   m.demander('mettre-a-jour', 'x');
   assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'demandes', 'demande.json'), 'utf8')).action, 'mettre-a-jour');
   assert.throws(() => m.demander('verifier', 'x'), /déjà en cours/);
+});
+
+test('automatique : seulement si activée et disponible, une tentative par jour', () => {
+  const d = dossier(); const m = new MiseAJour(d, '1.0.0'); const memoire = path.join(d, 'auto.json');
+  const demande = path.join(d, 'demandes', 'demande.json');
+  poser(d, { retard: 0 });
+  assert.equal(installerSiDisponible(m, true, memoire), null);
+  poser(d, { disponible: '2.0.0' });
+  assert.equal(installerSiDisponible(m, false, memoire), null);
+  assert.equal(installerSiDisponible(m, true, memoire), '2.0.0');
+  assert.equal(JSON.parse(fs.readFileSync(demande, 'utf8')).action, 'mettre-a-jour');
+  fs.rmSync(demande); // le serveur l'a traitée, la version reste disponible (échec)
+  assert.equal(installerSiDisponible(m, true, memoire), null);
+  assert.equal(installerSiDisponible(m, true, memoire, Date.now() + 21 * 3600e3), '2.0.0');
 });
 
 test('console : mise à jour réservée à l’administrateur et à la même origine', async (t) => {

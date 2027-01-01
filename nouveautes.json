@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.7.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Mises à jour automatiques, à activer dans les paramètres"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.6.0",
     "date": "2027-01-01",
     "nouveautes": [
