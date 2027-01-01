@@ -144,6 +144,11 @@ const ADMIN_PORT = Number(cfg.admin.port) || 0;
 const BOOTSTRAP_OK = !!cfg.admin.user && !!cfg.admin.password && !/^CHANGE-MOI/i.test(cfg.admin.password);
 const canaries = new Canaries(DATA_DIR, domaines);
 const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+const DEPOT = 'https://github.com/Ivry94/HoneyPot';
+// Lien affiché par la console : celui des réglages, sinon le dépôt d'origine. Il ne change pas la source des mises à jour.
+const depot = () => (/^https:\/\//i.test(cfg.branding.repoUrl || '') ? cfg.branding.repoUrl : DEPOT).replace(/\/+$/, '').replace(/\.git$/, '');
+// Mention exigée par la licence : elle n'est pas réglable.
+const A_PROPOS = { licence: 'PolyForm Noncommercial 1.0.0', mention: 'Copyright Marc Chevalier', contact: 'marc@fbc.fr' };
 const NOUVEAUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'nouveautes.json'), 'utf8'));
 const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), VERSION);
 // Noms d'hôte qui servent le portail « accès distant » à la racine (sinon : /acces-distant/).
@@ -785,7 +790,7 @@ async function handleAdmin(req, res, p) {
   journal.acces(qui);
 
   // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
-  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION }), json);
+  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION, depot: depot(), ...A_PROPOS }), json);
   if (sub === '/api/nouveautes') return send(res, 200, JSON.stringify({ version: VERSION, versions: NOUVEAUTES }), json);
 
   // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---

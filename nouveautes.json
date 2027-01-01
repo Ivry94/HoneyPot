@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Rubrique « À propos » : licence, contact de l'auteur et code source (avec les nouveautés)",
+      "Lien vers le dépôt GitHub modifiable dans les paramètres"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.5.0",
     "date": "2027-01-01",
     "nouveautes": [

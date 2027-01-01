@@ -334,6 +334,7 @@ production, renseignez-le, en listant **tous** les relais traversés.
 | `portals.mail.host` | nom d'hôte utilisé dans les redirections |
 | `portals.remoteHosts` | noms d'hôte qui ouvrent directement « accès distant », sinon `/acces-distant/` |
 | `portals.vpn.enabled`, `portals.vpn.port` | leurre VPN ; avec Docker, `VPN_PORT` doit avoir la même valeur |
+| `branding.repoUrl` ◆ | lien du dépôt affiché dans la console (guide, licence, code). Ne change pas la source des mises à jour | dépôt d'origine |
 | `branding.orgName` ◆ | nom de la ville ou de l'organisation, affiché sur la page neutre, sur l'accès distant et dans la console |
 | `branding.orgDomain` ◆ | domaine à surveiller, ou plusieurs séparés par des virgules. Une adresse de ces domaines est « interne » et pèse plus dans le score. Le premier complète un identifiant saisi sans domaine |
 

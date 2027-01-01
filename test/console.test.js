@@ -136,3 +136,12 @@ test('relais : https exigé, sauf essai sur la machine même', async (t) => {
   assert.equal((await regler(h, { adBrokerUrl: 'https://10.0.0.20:8099' })).status, 200);
   assert.deepEqual(['https://r:8099', 'http://127.0.0.1:1', 'http://r:8099', 'n’importe quoi'].map(adresseRelaisAdmise), [true, true, false, false]);
 });
+
+test('à propos : licence, contact et lien du dépôt, en https seulement', async (t) => {
+  const h = await honeypot(t);
+  const moi = async () => (await h.admin('/api/me')).json();
+  assert.equal((await moi()).contact, 'marc@fbc.fr');
+  for (const faux of ['javascript:alert(1)', 'http://exemple.invalid', 'https://a b']) assert.equal((await regler(h, { depotUrl: faux })).status, 400, faux);
+  await regler(h, { depotUrl: 'https://forge.invalid/nous/HoneyPot.git' });
+  assert.equal((await moi()).depot, 'https://forge.invalid/nous/HoneyPot');
+});

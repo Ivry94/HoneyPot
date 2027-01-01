@@ -678,6 +678,18 @@ function dessinerCaptures(){
   if (E.ficheId) rafraichirFiche();
   rafraichirHeures();
 }
+const lienDepot = (chemin, texte) => h('a', { href:(E.moi.depot || 'https://github.com/Ivry94/HoneyPot') + chemin, target:'_blank', rel:'noopener noreferrer', text:texte });
+function relierDepot(){
+  for (const a of document.querySelectorAll('a[href$="/docs/GUIDE.md"]')) a.href = (E.moi.depot || 'https://github.com/Ivry94/HoneyPot') + '/blob/main/docs/GUIDE.md';
+}
+function aPropos(){
+  if (!E.moi.contact) return null;
+  return h('section', { style:'margin-top:20px;padding-top:16px;border-top:1px solid var(--trait)' },
+    h('h2', { class:'titre2', text:'À propos' }),
+    h('p', {}, 'Licence ', lienDepot('/blob/main/LICENSE', E.moi.licence), '. Usage non commercial.'),
+    h('p', {}, E.moi.mention + ' (', h('a', { href:'mailto:' + E.moi.contact, text:E.moi.contact }), ').'),
+    h('p', {}, lienDepot('', 'Code source sur GitHub'), ' · ', lienDepot('/blob/main/docs/GUIDE.md', 'Guide')));
+}
 function dessinerPied(){
   const moi = E.moi.user ? 'Connecté : ' + E.moi.user + (admin() ? ' (administrateur)' : ' (lecture)') + '. ' : '';
   $('pied').replaceChildren(moi, E.panne ? h('span', { class:'panne', text:E.panne + ' Nouvel essai dans quelques secondes.' })
@@ -1181,6 +1193,7 @@ $('btnMail').addEventListener('click', async (e) => {
 // l : libellé (repris par le journal), t : bool, texte, nombre, choix ou secret.
 const CHAMPS = {
   orgName:{ l:'Nom de la ville ou de l’organisation', t:'texte', aide:'Affiché sur la page neutre, sur l’accès distant et dans cette console.' },
+  depotUrl:{ l:'Lien vers le dépôt GitHub', t:'texte', url:true, ph:'https://github.com/Ivry94/HoneyPot', aide:'Sert aux liens Guide, Licence et Code source. Vide : le dépôt d’origine. Ne change pas la source des mises à jour.' },
   orgDomain:{ l:'Domaines de l’organisation', t:'texte', aide:'Un ou plusieurs, séparés par des virgules. Le premier complète un identifiant saisi sans domaine.', ph:'ville.example, ecoles.example', requis:true },
   mailTheme:{ l:'Leurre de messagerie', t:'choix', choix:[['outlook', 'Outlook'], ['neutre', 'Page neutre']], habillage:'outlook' },
   vpnTheme:{ l:'Leurre VPN', t:'choix', choix:[['sophos', 'Sophos'], ['neutre', 'Page neutre']], habillage:'sophos' },
@@ -1226,7 +1239,7 @@ const CHAMPS = {
   credDehashedKey:{ l:'Clé DeHashed', t:'secret' },
 };
 const SECTIONS = [
-  { id:'organisation', titre:'Organisation', corps:['orgName', 'orgDomain'] },
+  { id:'organisation', titre:'Organisation', corps:['orgName', 'orgDomain', 'depotUrl'] },
   { id:'portails', titre:'Portails', intro:'L’apparence de chaque leurre change dès l’enregistrement.',
     corps:['mailTheme', 'vpnTheme', { avis:'Un habillage de produit reprend la marque et l’apparence de son éditeur, qui lui appartiennent. Vérifiez vos droits avant de l’exposer : voir le guide, chapitre « Cadre légal ». La page neutre ne porte aucune marque.' }] },
   { id:'capture', titre:'Capture et conservation',
@@ -1371,6 +1384,7 @@ async function enregistrer(){
     remplirReglages();
     dire('Paramètres enregistrés.');
     if ('orgName' in patch) nommer(P.serveur.orgName);
+    if ('depotUrl' in patch) api('/api/me').then((x) => { E.moi = x; relierDepot(); }).catch(() => {});
     if ('orgDomain' in patch || 'orgName' in patch) api('/api/exec').then((x) => { E.exec = x; }).catch(() => {});
   } catch (e) {
     $('enregTxt').textContent = 'Rien n’a été enregistré : ' + e.message + '.';
@@ -1483,7 +1497,7 @@ $('btnVersion').addEventListener('click', async () => {
     ouvrir(fenetre('Nouveautés', (j.versions || []).map((v, i) => h('section', { style:i ? 'margin-top:20px;padding-top:16px;border-top:1px solid var(--trait)' : null },
       h('div', { class:'rang' }, h('b', { style:'font-size:17px', text:'Version ' + v.version }), v.version === j.version ? etq('installée', 'bon') : null,
         h('span', { class:'pousse doux', text:v.date ? new Date(v.date + 'T12:00:00Z').toLocaleDateString('fr-FR', { dateStyle:'long' }) : '' })),
-      groupe('Nouveautés', v.nouveautes), groupe('Améliorations', v.ameliorations), groupe('Corrections', v.corrections)))));
+      groupe('Nouveautés', v.nouveautes), groupe('Améliorations', v.ameliorations), groupe('Corrections', v.corrections))).concat(aPropos() || [])));
   } catch (e) { dire(e.message, true); }
 });
 const THEMES = ['auto', 'light', 'dark'], NOM_THEME = { auto:'Thème automatique', light:'Thème clair', dark:'Thème sombre' };
@@ -1499,6 +1513,7 @@ appliquerTheme(THEMES.includes(lire('hp.theme', 'auto')) ? lire('hp.theme', 'aut
 /* ---------- Démarrage ---------- */
 (async function demarrer(){
   try { E.moi = await api('/api/me'); } catch (e) { E.panne = e.message; }
+  relierDepot();
   $('btnVersion').textContent = E.moi.version ? 'v' + E.moi.version : 'Nouveautés';
   $('moi').textContent = E.moi.user ? E.moi.user + (admin() ? ', administrateur' : ', lecture') : '';
   construireNav();

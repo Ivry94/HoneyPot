@@ -82,6 +82,7 @@
 
   "branding": {
     "orgName": "Mon organisation",
+    "repoUrl": "https://github.com/Ivry94/HoneyPot",
     "orgDomain": "example.org"
   }
 }
