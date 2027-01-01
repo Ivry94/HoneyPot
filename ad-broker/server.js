@@ -63,6 +63,8 @@ function apmRequest(method, urlPath, body) {
         ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}),
       },
       rejectUnauthorized: APM.rejectUnauthorized !== false,
+      // Certificat auto-signé de l'API annuaire (ou autorité interne) : le déclarer plutôt que ne plus vérifier.
+      ...(APM.caFile ? { ca: fs.readFileSync(path.resolve(__dirname, APM.caFile)) } : {}),
       timeout: 20000,
     }, (res) => {
       let buf = '';

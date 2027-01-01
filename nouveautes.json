@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.8.1",
+    "date": "2027-01-01",
+    "nouveautes": [],
+    "ameliorations": [
+      "Relais : le certificat d'une API d'annuaire auto-signée se déclare, au lieu de désactiver la vérification"
+    ],
+    "corrections": []
+  },
+  {
     "version": "1.8.0",
     "date": "2027-01-01",
     "nouveautes": [

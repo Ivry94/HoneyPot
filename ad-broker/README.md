@@ -20,6 +20,9 @@ openssl rand -hex 32                          # la clé du relais, à mettre dan
 Dans `config.json` : `apm.url` et `apm.key` (votre API d'annuaire), `brokerToken`, `allowFrom` (adresse du
 honeypot).
 
+Si le certificat de votre API d'annuaire est auto-signé ou vient d'une autorité interne, copiez-le dans
+`certs/annuaire.crt` et ajoutez `"caFile": "certs/annuaire.crt"` dans `apm`. Ne désactivez pas la vérification.
+
 ```bash
 ./creer-certificat.sh 10.0.0.20               # adresse par laquelle le honeypot joint le relais
 sudo chown -R 1000:1000 config.json ad-broker.log certs && sudo chmod 600 config.json ad-broker.log
@@ -40,6 +43,8 @@ Puis dans la console : Paramètres, « Vérification dans l'annuaire » : `https
 
 ## À savoir
 
+- `allowFrom` contient l'adresse **telle que le relais la voit** : derrière un pare-feu qui traduit les adresses, ce
+  n'est pas celle du honeypot. Elle apparaît dans `ad-broker.log` à la première demande refusée.
 - Sans HTTPS le relais ne démarre pas, et le honeypot refuse une adresse en `http` (sauf essai sur la machine même).
 - Le certificat dure 2 ans. Pour le renouveler : supprimez `certs/`, relancez le script, redémarrez, recopiez.
 - Journal des demandes : `ad-broker.log`. La désactivation est éteinte et en simulation tant que `disable` n'est
