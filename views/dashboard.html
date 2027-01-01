@@ -576,8 +576,9 @@ async function delCanary(b){
 }
 
 let majSuivi=null;
-function closeMaj(){ clearInterval(majSuivi); document.getElementById('drawerM').classList.remove('open'); document.getElementById('ovM').classList.remove('open'); }
+function closeMaj(){ history.replaceState(null,'',location.pathname); clearInterval(majSuivi); document.getElementById('drawerM').classList.remove('open'); document.getElementById('ovM').classList.remove('open'); }
 async function openMaj(){
+  history.replaceState(null,'','#maj');
   if(!isAdmin()) return;
   document.getElementById('drawerM').classList.add('open'); document.getElementById('ovM').classList.add('open');
   await renderMaj(); clearInterval(majSuivi); majSuivi=setInterval(renderMaj,5000);
@@ -742,7 +743,7 @@ document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{
   render();
 });
 
-loadMe().then(load);
+loadMe().then(()=>{ load(); if(location.hash==='#maj' && isAdmin()) openMaj(); });
 setInterval(load, 15000);
 </script>
 </body>

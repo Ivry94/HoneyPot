@@ -8,7 +8,6 @@
 set -Eeuo pipefail
 ICI="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ICI"
 DEMANDE="$ICI/maj/demandes/demande.json"; ETAT="$ICI/maj/etat"; BRANCHE="${BRANCHE:-main}"
-ATTENTE_MIN="${ATTENTE_MIN:-10}"            # minutes entre deux mises à jour
 ESSAI_S="${ESSAI_S:-120}"                   # secondes laissées à la nouvelle version pour démarrer
 SIGNATURE="${SIGNATURE:-non}"               # « oui » : refuser un commit sans signature valide (git verify-commit)
 mode="${1:-}"
@@ -63,14 +62,20 @@ fi
 
 avant="$(git rev-parse HEAD)"; cible="$(git rev-parse "origin/$BRANCHE")"
 [ "$avant" != "$cible" ] || { publier "à jour" "Aucune version plus récente."; exit 0; }
-if [ -f "$ETAT/derniere" ] && [ $(( $(date +%s) - $(stat -c %Y "$ETAT/derniere") )) -lt $((ATTENTE_MIN * 60)) ]; then echec "Dernière mise à jour trop récente : attendre $ATTENTE_MIN minutes."; fi
 git diff --quiet HEAD -- || echec "Des fichiers du projet ont été modifiés sur le serveur : mise à jour à faire à la main."
 git merge-base --is-ancestor "$avant" "$cible" || echec "L'historique du dépôt d'origine a changé : mise à jour à faire à la main."
 if [ "$SIGNATURE" = oui ]; then git verify-commit "$cible" >/dev/null 2>&1 || echec "Signature absente ou inconnue : rien n'a été installé."; fi
-touch "$ETAT/derniere"; : > "$ETAT/construction.log"
+: > "$ETAT/construction.log"
 publier "en cours" "Installation de la nouvelle version…"
-git merge --quiet --ff-only "$cible"
+# Des fichiers copiés à la main peuvent porter le nom de fichiers apportés par la nouvelle version : Git refuserait de
+# les écraser. Ils sont mis de côté dans maj/etat/ecartes, et remis si l'on revient en arrière.
+ECARTES="$ETAT/ecartes"; rm -rf -- "$ECARTES"; mkdir -p "$ECARTES"
+while IFS= read -r -d '' f; do
+  if [ -e "$f" ] || [ -L "$f" ]; then mkdir -p "$ECARTES/$(dirname "$f")"; mv -- "$f" "$ECARTES/$f"; fi
+done < <(git diff -z --name-only --no-renames --diff-filter=A "$avant" "$cible")
+revenir() { git reset --quiet --hard "$avant"; cp -a "$ECARTES/." .; }
+git merge --quiet --ff-only "$cible" 2>> "$ETAT/construction.log" || { revenir; echec "Git a refusé la nouvelle version : rien n'a changé. Voir maj/etat/construction.log."; }
 if lancer && demarre; then publier "à jour" "Mise à jour installée."; exit 0; fi
-git reset --quiet --hard "$avant"
+revenir
 if lancer && demarre; then echec "La nouvelle version n'a pas démarré : l'ancienne a été remise. Voir maj/etat/construction.log."; fi
 echec "La nouvelle version n'a pas démarré et l'ancienne non plus : intervenir sur le serveur."

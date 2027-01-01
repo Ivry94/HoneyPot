@@ -68,7 +68,7 @@ case "$*" in *"ps -q"*) echo id ;; inspect*) grep -q casse "$D/srv/package.json"
   };
 }
 
-test('serveur : vérifie, installe à la demande, puis impose un délai', { skip: !bash }, () => {
+test('serveur : vérifie, puis installe deux demandes de suite, sans délai imposé', { skip: !bash }, () => {
   const s = serveur();
   s.lancer('verifier'); assert.equal(s.etat().retard, 0);
   s.publier('1.1.0', 'ajoute "guillemets" et \\ barre ' + 'é'.repeat(200));
@@ -79,13 +79,25 @@ test('serveur : vérifie, installe à la demande, puis impose un délai', { skip
   assert.equal(s.version(), '1.1.0'); assert.equal(s.etat().etape, 'à jour');
   assert.ok(!fs.existsSync(s.d + '/srv/maj/demandes/demande.json'));
   s.publier('1.2.0', 'suite');
-  s.lancer('appliquer'); assert.equal(s.version(), '1.1.0'); assert.match(s.etat().message, /trop récente/);
+  s.lancer('appliquer'); assert.equal(s.version(), '1.2.0'); assert.equal(s.etat().etape, 'à jour');
 });
 
 test('serveur : une version qui ne démarre pas est retirée', { skip: !bash }, () => {
   const s = serveur(); s.publier('2.0.0-casse', 'casse');
   assert.equal(s.lancer('appliquer').status, 1);
   assert.equal(s.version(), '1.0.0'); assert.match(s.etat().message, /ancienne a été remise/);
+});
+
+test('serveur : des fichiers copiés à la main ne bloquent pas, et reviennent après un échec', { skip: !bash }, () => {
+  const s = serveur(); const copie = s.d + '/srv/habillage.html';
+  fs.writeFileSync(copie, 'copie locale');
+  fs.writeFileSync(s.d + '/depot/habillage.html', 'du dépôt'); s.publier('2.0.0-casse', 'casse');
+  assert.equal(s.lancer('appliquer').status, 1);
+  assert.equal(s.version(), '1.0.0'); assert.equal(fs.readFileSync(copie, 'utf8'), 'copie locale');
+  s.publier('2.0.1', 'bonne');
+  const r = s.lancer('appliquer'); assert.equal(r.status, 0, r.stderr);
+  assert.equal(s.version(), '2.0.1'); assert.equal(fs.readFileSync(copie, 'utf8'), 'du dépôt');
+  assert.equal(fs.readFileSync(s.d + '/srv/maj/etat/ecartes/habillage.html', 'utf8'), 'copie locale');
 });
 
 test('serveur : demande piégée, fichiers modifiés ou historique réécrit, rien n’est installé', { skip: !bash }, () => {

@@ -11,15 +11,19 @@ installation pas à pas, réglages, lecture des alertes, annuaire, mise à jour,
 
 ## Ce que ça fait
 
-- **Trois leurres** : messagerie, « accès distant », VPN sur son propre port. L'habillage fourni par
-  défaut est neutre, sans marque ni logo.
+- **Trois leurres** : messagerie, « accès distant », VPN sur son propre port. Ils
+  imitent une page Outlook et une page Sophos ; une page neutre, sans marque, se choisit dans la console.
+  Ces marques appartiennent à leurs éditeurs : lisez l'avertissement du guide avant d'exposer le leurre.
 - **Capture** de chaque saisie : identifiant, longueur et empreinte du mot de passe, adresse source,
   navigateur, date. Le mot de passe n'est **pas conservé en clair**, sauf réglage explicite.
 - **Enrichissement**, source par source et au choix : mot de passe déjà vu dans une fuite, réputation
   et origine de l'adresse IP, fuites connues de l'adresse e-mail.
 - **Score de risque** de 0 à 100, avec le détail des raisons (`lib/risk.js`).
 - **Identifiants canari** : de faux identifiants à semer ; les voir saisis révèle une intrusion.
-- **Alertes par courriel**, tableau de bord de synthèse, export CSV.
+- **Politique de mot de passe** : chaque saisie est comparée à vos règles.
+- **Alertes par courriel**, tableau de bord de synthèse, export CSV, journal des accès à la console.
+- **Seul en DMZ, ou relié à l'annuaire.** Le leurre fonctionne sans aucune liaison avec le réseau interne ; les
+  mots de passe saisis ne sont alors pas vérifiés.
 - **Annuaire (facultatif)** : vérifier si un compte visé existe, si le mot de passe saisi est valide,
   voire désactiver le compte, par un relais séparé (`ad-broker/`) éteint et en simulation par défaut.
 

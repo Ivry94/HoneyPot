@@ -1,0 +1,61 @@
+[
+  {
+    "version": "1.3.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Nom de la ville, domaines, habillages et politique de mot de passe réglables à chaud (écrans dans la console à venir)",
+      "Politique de mot de passe : chaque saisie est comparée à vos règles",
+      "Journal des connexions à la console et des modifications (écran à venir)"
+    ],
+    "ameliorations": [
+      "Leurres indexables par les moteurs, console tenue hors des moteurs de recherche",
+      "Guide : schéma global, noms DNS, règle de pare-feu et fonctionnement en DMZ seule"
+    ],
+    "corrections": [
+      "La mise à jour depuis la console n'échoue plus quand des fichiers avaient été copiés à la main sur le serveur",
+      "Plus d'attente imposée entre deux mises à jour : un essai qui échoue ne bloque plus le suivant",
+      "Rafraîchir la page reste sur « Mise à jour »"
+    ]
+  },
+  {
+    "version": "1.2.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Mise à jour depuis la console, avec retour à l'ancienne version en cas d'échec",
+      "Habillages Outlook et Sophos inclus, ou page neutre au choix"
+    ],
+    "ameliorations": [
+      "Guide de déploiement complet"
+    ],
+    "corrections": [
+      "Mots de passe non conservés en clair par défaut",
+      "Débit et volume des captures limités",
+      "Relais d'annuaire renforcé"
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-30",
+    "nouveautes": [
+      "Identifiants canari, leurre d'accès distant et leurre VPN",
+      "Synthèse pour la direction, comptes et rôles de la console",
+      "Réputation des adresses et recherche de fuites par plusieurs sources",
+      "Vérification dans l'annuaire par le relais"
+    ],
+    "ameliorations": [
+      "Affichage du leurre de messagerie sur mobile"
+    ],
+    "corrections": [
+      "Suppression d'une tentative derrière un pare-feu applicatif"
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-29",
+    "nouveautes": [
+      "Leurre de messagerie, console et alertes par courriel"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  }
+]

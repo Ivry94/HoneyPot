@@ -23,7 +23,9 @@ import { adLookup, adAuthenticate, adDisable } from './lib/adcheck.js';
 import { credLeakEnabled, credLeakGather, credLeakResult } from './lib/credleak.js';
 import { ipIntelEnabled, ipIntel } from './lib/ipintel.js';
 import { Users } from './lib/users.js';
-import { Settings } from './lib/settings.js';
+import { Settings, listeDomaines } from './lib/settings.js';
+import { Journal } from './lib/journal.js';
+import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
 import { MiseAJour } from './lib/maj.js';
 import { adresseClient, creerListe } from './lib/clientip.js';
@@ -45,6 +47,7 @@ const cfg = loadConfig();
 cfg.capture = cfg.capture || {};
 cfg.enrichment = cfg.enrichment || {};
 cfg.branding = cfg.branding || {};
+cfg.portals = cfg.portals || {};
 const DATA_DIR = process.env.HONEYPOT_DATA || path.join(__dirname, 'data');
 // Le mot de passe saisi n'est écrit en clair que si la configuration le demande explicitement.
 const EN_CLAIR = cfg.capture.storePlaintextPassword === true;
@@ -59,6 +62,7 @@ setInterval(() => {
   if (p.tentatives || p.motsDePasse) console.log(`[purge] ${p.tentatives} tentative(s) et ${p.motsDePasse} mot(s) de passe effacés`);
 }, 3600000).unref();
 const users = new Users(DATA_DIR);
+const journal = new Journal(DATA_DIR, { jours: Number(cfg.admin && cfg.admin.journalDays) || 365 });
 // Paramètres d'intégration pilotables depuis la console (clés externes + relais AD).
 // Surcharge et applique à chaud, par-dessus config.json, les valeurs de data/settings.json.
 const settings = new Settings(DATA_DIR, cfg);
@@ -69,27 +73,26 @@ const remoteTpl = tpl('portal-remote.html');
 const neutralTpl = tpl('portal-neutre.html');
 const execTpl = tpl('exec.html');
 
-// Habillage de chaque leurre : « neutre » (page générique fournie) ou l'habillage d'un produit.
-// Sans réglage, un habillage de produit sert s'il est présent dans views/, sinon la page neutre.
-const portails = cfg.portals || {};
+// Habillage de chaque leurre, relu À CHAQUE REQUÊTE pour être pilotable depuis la console (volet
+// « Portails ») sans redémarrage : la valeur vit dans cfg.portals.*.theme, que les réglages surchargent.
+// Un habillage de produit n'est possible que si ses pages sont présentes dans views/ (sinon : neutre).
+const portails = cfg.portals;
 const vue = (n) => path.join(__dirname, 'views', n);
-function habillage(reglage, produit, fichier) {
-  if (reglage === 'neutre') return 'neutre';
-  if (fs.existsSync(vue(fichier))) return produit;
-  if (reglage) console.warn(`[habillage] « ${reglage} » : views/${fichier} absent, page neutre utilisée`);
-  return 'neutre';
-}
-const THEME_MAIL = habillage(portails.mail && portails.mail.theme, 'outlook', 'login.real.reason0.html');
-const THEME_VPN = habillage(portails.vpn && portails.vpn.theme, 'sophos', 'portal-vpn.html');
-const vpnTpl = THEME_VPN === 'sophos' ? tpl('portal-vpn.html') : null;
-const ORG_DOMAIN = cfg.branding.orgDomain || 'example.org';
+const MAIL_SKIN = fs.existsSync(vue('login.real.reason0.html')) && fs.existsSync(vue('login.real.reason2.html'));
+const VPN_SKIN = fs.existsSync(vue('portal-vpn.html'));
+const themeMail = () => (MAIL_SKIN && (portails.mail && portails.mail.theme) !== 'neutre' ? 'outlook' : 'neutre');
+const themeVpn = () => (VPN_SKIN && (portails.vpn && portails.vpn.theme) !== 'neutre' ? 'sophos' : 'neutre');
+const vpnTpl = VPN_SKIN ? tpl('portal-vpn.html') : null;
+// Domaines de l'organisation, relus à chaque usage car réglables depuis la console. Le premier est le principal.
+const domaines = () => { const l = listeDomaines(cfg.branding.orgDomain); return l.length ? l : ['example.org']; };
+const estInterne = (email) => !!email && domaines().some((d) => email.toLowerCase().endsWith('@' + d));
 // Nom d'hôte affiché par le leurre de messagerie quand la requête n'en porte pas.
-const MAIL_HOST = (portails.mail && portails.mail.host) || ('owa.' + ORG_DOMAIN);
+const MAIL_HOST = (portails.mail && portails.mail.host) || ('owa.' + domaines()[0]);
 
 // Habillage Outlook : copie de la vraie page. reason0 = formulaire vierge ; reason2 = « identifiants
-// incorrects ». Sur mobile, on active la classe de mise en page « tnarrow » (téléphone) ou « twide »
-// (tablette), ce que le vrai service fait selon le User-Agent ; sur poste, la page est inchangée.
-const pageReelle = (n) => (THEME_MAIL === 'outlook'
+// incorrects ». Chargée si présente, servie seulement quand le thème est « outlook ». Sur mobile, on active
+// la classe « tnarrow » (téléphone) ou « twide » (tablette), ce que le vrai service fait selon le User-Agent.
+const pageReelle = (n) => (MAIL_SKIN
   ? fs.readFileSync(vue(n), 'utf8').replace(/(name="destination" value=")[^"]*"/, (_, d) => `${d}https://${esc(MAIL_HOST)}/owa/"`)
   : '');
 const loginReal0 = pageReelle('login.real.reason0.html');
@@ -120,6 +123,9 @@ const MIME = {
   '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2',
 };
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// Les leurres DOIVENT être indexés (se faire passer pour un vrai accès). La console ne l'est jamais :
+// elle se protège par l'en-tête X-Robots-Tag, pas par robots.txt, qui révélerait son chemin secret.
+const ROBOTS = 'User-agent: *\nDisallow:\n';
 
 const adminPath = String((cfg.admin && cfg.admin.path) || '').replace(/\/+$/, '');
 if (!/^\/[^/]/.test(adminPath)) {
@@ -130,10 +136,12 @@ if (!/^\/[^/]/.test(adminPath)) {
 const ADMIN_PORT = Number(cfg.admin.port) || 0;
 // Le mot de passe du modèle est public : il n'ouvre jamais la console.
 const BOOTSTRAP_OK = !!cfg.admin.user && !!cfg.admin.password && !/^CHANGE-MOI/i.test(cfg.admin.password);
-const canaries = new Canaries(DATA_DIR, ORG_DOMAIN);
-const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version);
+const canaries = new Canaries(DATA_DIR, domaines);
+const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+const NOUVEAUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'nouveautes.json'), 'utf8'));
+const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), VERSION);
 // Noms d'hôte qui servent le portail « accès distant » à la racine (sinon : /acces-distant/).
-const REMOTE_HOSTS = (portails.remoteHosts || ['acces.' + ORG_DOMAIN]).map((h) => h.toLowerCase());
+const remoteHosts = () => (portails.remoteHosts || ['acces.' + domaines()[0]]).map((h) => h.toLowerCase());
 // Comptes jamais désactivés automatiquement (admins, comptes de test…), même si validate+autoDisable sont actifs.
 const AUTODISABLE_EXCLUDE = new Set();
 const disabledOnce = new MapBornee(1000); // compte → résultat du 1er essai (le relais déduplique aussi)
@@ -145,6 +153,7 @@ const DEBIT_JOURNAL = new Debit(1, 60000);         // une ligne par minute au pl
 // Calcule le risque de chaque tentative en tenant compte des agrégats (nb de tentatives
 // par adresse / par IP), puis renvoie une copie enrichie du champ `risk`.
 function withRisk(list) {
+  const liste = domaines();
   const byEmail = new Map();
   const byIp = new Map();
   for (const a of list) {
@@ -154,7 +163,7 @@ function withRisk(list) {
   return list.map((a) => ({
     ...a,
     risk: assessRisk(a, {
-      orgDomain: ORG_DOMAIN,
+      domaines: liste,
       sameEmailCount: a.email ? byEmail.get(a.email) : 1,
       sameIpCount: a.ip ? byIp.get(a.ip) : 1,
     }),
@@ -167,8 +176,7 @@ function execStats(voirMotsDePasse) {
   const list = withRisk(store.all());
   const mdp = (a) => (voirMotsDePasse && a.password) || (a.passwordLen
     ? `${a.passwordHash ? 'empreinte ' + a.passwordHash : 'masqué'} (${a.passwordLen} car.)` : null);
-  const od = ORG_DOMAIN.toLowerCase();
-  const isOrg = (a) => !!(a.email && a.email.toLowerCase().endsWith('@' + od));
+  const isOrg = (a) => estInterne(a.email);
   const targeted = list.filter(isOrg);
 
   const uniq = (arr, f) => new Set(arr.map(f).filter(Boolean)).size;
@@ -189,7 +197,7 @@ function execStats(voirMotsDePasse) {
 
   return {
     org: (cfg.branding && cfg.branding.orgName) || '',
-    orgDomain: ORG_DOMAIN,
+    orgDomain: domaines().join(', '),
     generatedAt: new Date().toISOString(),
     kpi: {
       total: list.length,
@@ -222,7 +230,7 @@ const clientIp = (req) => adresseClient(req.socket.remoteAddress, req.headers['x
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
-    ...(THEME_MAIL === 'outlook' ? { 'Server': 'Microsoft-IIS/10.0', 'X-Powered-By': 'ASP.NET' } : { 'Server': 'nginx' }),
+    ...(themeMail() === 'outlook' ? { 'Server': 'Microsoft-IIS/10.0', 'X-Powered-By': 'ASP.NET' } : { 'Server': 'nginx' }),
     ...headers,
   });
   res.end(body);
@@ -361,8 +369,7 @@ async function enrich(attempt, password) {
   // Fuites par PAIRE identifiant↔mot de passe (multi-sources). Limité aux adresses INTERNES
   // (@orgDomain) ; une requête par adresse (cache mémoire), puis comparaison locale du mot de
   // passe capturé à l'ensemble des mots de passe fuités du compte.
-  await run('credleak', !attempt.canary && credLeakEnabled(cfg.credLeak) && attempt.email
-      && attempt.email.toLowerCase().endsWith('@' + ORG_DOMAIN.toLowerCase()), async () => {
+  await run('credleak', !attempt.canary && credLeakEnabled(cfg.credLeak) && estInterne(attempt.email), async () => {
     let gathered = store.credLeakCache.get(attempt.email);
     if (!gathered) {
       gathered = await withTimeout(credLeakGather(cfg.credLeak, attempt.email), 20000, { checked: false });
@@ -428,7 +435,7 @@ async function maybeAlert(a) {
   const all = store.all();
   const sameEmail = a.email ? all.filter((x) => x.email === a.email).length : 1;
   const sameIp = a.ip ? all.filter((x) => x.ip === a.ip).length : 1;
-  const risk = assessRisk(a, { orgDomain: ORG_DOMAIN, sameEmailCount: sameEmail, sameIpCount: sameIp });
+  const risk = assessRisk(a, { domaines: domaines(), sameEmailCount: sameEmail, sameIpCount: sameIp });
   if (!a.canary && risk.score < (m.alertMinRisk != null ? m.alertMinRisk : 70)) return;
   const key = a.canary ? `canari:${a.canary.id}:${a.ip}` : (a.email || a.ip || 'x');
   const now = Date.now();
@@ -495,7 +502,7 @@ async function handle(req, res) {
   }
 
   // Second leurre : portail « accès distant » au nom de l'organisation.
-  const onRemoteHost = REMOTE_HOSTS.includes(String(req.headers.host || '').split(':')[0].toLowerCase());
+  const onRemoteHost = remoteHosts().includes(String(req.headers.host || '').split(':')[0].toLowerCase());
   if (p === '/acces-distant' || p === '/acces-distant/' || (onRemoteHost && p === '/')) {
     return serveRemote(res, url.searchParams.get('erreur') === '1');
   }
@@ -509,9 +516,13 @@ async function handle(req, res) {
     return serveStatic(req, res, p);
   }
 
+  if (p === '/robots.txt') {
+    return send(res, 200, ROBOTS, { 'Content-Type': 'text/plain; charset=utf-8' });
+  }
+
   // Healthcheck (comme le vrai OWA)
   if (p === '/owa/healthcheck.htm') {
-    return send(res, 200, THEME_MAIL === 'outlook' ? '200 OK Microsoft Exchange' : 'OK', { 'Content-Type': 'text/html' });
+    return send(res, 200, themeMail() === 'outlook' ? '200 OK Microsoft Exchange' : 'OK', { 'Content-Type': 'text/html' });
   }
 
   // Racine → /owa/
@@ -549,7 +560,7 @@ function pageNeutre(titre, action, error) {
 }
 
 function serveLogin(req, res, reason) {
-  if (THEME_MAIL === 'neutre') {
+  if (themeMail() === 'neutre') {
     return send(res, 200, pageNeutre((portails.mail && portails.mail.title) || 'Messagerie', '/owa/auth.owa', reason === '2'), {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, no-store', 'X-Frame-Options': 'SAMEORIGIN',
     });
@@ -578,7 +589,7 @@ function serveRemote(res, error) {
 }
 
 function serveStatic(req, res, p) {
-  if (THEME_MAIL === 'neutre') return send(res, 404, '');
+  if (themeMail() === 'neutre') return send(res, 404, '');
   const rel = p.replace(/^\/+/, '').split('?')[0];
   const full = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!full.startsWith(PUBLIC_DIR + path.sep)) return send(res, 404, '');
@@ -596,7 +607,6 @@ async function handleLogin(req, res, portal = 'owa', preParsed = null) {
   const body = preParsed ? '' : await readBody(req);
   const form = preParsed ? { username: preParsed.username, password: preParsed.password } : parseForm(body);
   const ip = clientIp(req);
-  const orgDomain = ORG_DOMAIN;
   const coupe = (v, n) => (v == null ? null : String(v).slice(0, n)); // un champ ne remplit pas le disque
   const saisi = String(form.password || form.passwordText || '');
   const password = coupe(saisi, 256);
@@ -613,13 +623,14 @@ async function handleLogin(req, res, portal = 'owa', preParsed = null) {
     passwordLen: saisi.length,
     passwordHash: saisi ? empreinte(saisi).slice(0, 8) : null,
     passwordStrong: estRealiste(password),
+    politique: verifierPolitique(cfg.passwordPolicy, saisi, form.username || form.userName),
     email: null,
     destination: coupe(form.destination || null, 512),
     pwnedCount: null,
     reputation: null,
     geo: null,
   };
-  attempt.email = extractEmail(attempt.username, orgDomain);
+  attempt.email = extractEmail(attempt.username, domaines()[0]);
   if (portal !== 'owa') attempt.portal = portal;
   // Comparaison faite ici, sur la saisie brute : elle vaut même si le mot de passe n'est pas stocké.
   attempt.canary = canaries.match(attempt.username, saisi);
@@ -640,7 +651,7 @@ async function handleLogin(req, res, portal = 'owa', preParsed = null) {
 
   // On renvoie une erreur de connexion crédible → l'attaquant réessaie (= plus de capture).
   if (portal === 'acces-distant') return send(res, 302, '', { 'Location': '/acces-distant/?erreur=1' });
-  if (portal === 'vpn-ssl' && THEME_VPN === 'neutre') return send(res, 302, '', { 'Location': '/remote/login?erreur=1' });
+  if (portal === 'vpn-ssl' && themeVpn() === 'neutre') return send(res, 302, '', { 'Location': '/remote/login?erreur=1' });
   if (portal === 'vpn-ssl') {
     // Réponse texte façon protocole SSL VPN (indicatif) : échec systématique → l'attaquant retente,
     // donc davantage de captures. Aucune donnée utile n'est jamais renvoyée.
@@ -667,6 +678,7 @@ const PROTECTION_CONSOLE = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer', // le chemin secret ne fuit pas par les liens
+  'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet', // jamais indexée (son chemin n'est pas dans robots.txt)
   'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 
@@ -679,6 +691,7 @@ async function handleAdmin(req, res, p) {
   const auth = resolveUser(req);
   if (!auth && req.headers.authorization) {
     ECHECS_CONSOLE.prendre(ip);
+    journal.noter({ ip, action: 'connexion refusée', ok: false });
     console.warn(`[console] connexion refusée depuis ${ip}`);
   }
   if (!auth) {
@@ -688,6 +701,9 @@ async function handleAdmin(req, res, p) {
     });
   }
   const isAdmin = auth.role === 'admin';
+  const qui = { qui: auth.user, role: auth.role, ip };
+  const noter = (action, detail) => journal.noter({ ...qui, action, detail });
+  journal.acces(qui);
   const json = { 'Content-Type': 'application/json; charset=utf-8' };
   const forbid = () => send(res, 403, JSON.stringify({ error: 'forbidden', need: 'admin' }), json);
 
@@ -697,7 +713,8 @@ async function handleAdmin(req, res, p) {
   }
 
   // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
-  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role }), json);
+  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION }), json);
+  if (sub === '/api/nouveautes') return send(res, 200, JSON.stringify({ version: VERSION, versions: NOUVEAUTES }), json);
 
   // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---
   if (sub === '/api/exec') {
@@ -708,7 +725,7 @@ async function handleAdmin(req, res, p) {
   // Les secrets ne sont jamais renvoyés en clair (aperçu masqué uniquement).
   if (sub === '/api/settings' && req.method === 'GET') {
     if (!isAdmin) return forbid();
-    return send(res, 200, JSON.stringify({ settings: settings.view() }), { ...json, 'Cache-Control': 'no-store' });
+    return send(res, 200, JSON.stringify({ settings: settings.view(), habillages: { outlook: MAIL_SKIN, sophos: VPN_SKIN } }), { ...json, 'Cache-Control': 'no-store' });
   }
   if (sub === '/api/settings' && req.method === 'POST') {
     if (!isAdmin) return forbid();
@@ -716,11 +733,16 @@ async function handleAdmin(req, res, p) {
     const body = await readBody(req);
     try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
     try {
-      const view = settings.update(d);
+      const view = settings.update(d, (c) => noter('réglages modifiés', c.join(' ; ')));
       return send(res, 200, JSON.stringify({ ok: true, settings: view }), json);
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
     }
+  }
+  // --- Journal des accès et des modifications (réservé à l'admin complet, en lecture seule) ---
+  if (sub === '/api/journal' && req.method === 'GET') {
+    if (!isAdmin) return forbid();
+    return send(res, 200, JSON.stringify({ journal: journal.lire(), jours: journal.jours }), { ...json, 'Cache-Control': 'no-store' });
   }
   // --- Mise à jour (réservé à l'admin complet) : la console dépose une demande, le serveur la traite (lib/maj.js) ---
   if (sub === '/api/maj' && req.method === 'GET') {
@@ -733,6 +755,7 @@ async function handleAdmin(req, res, p) {
     try { d = JSON.parse(await readBody(req)) || {}; } catch { /* refusé plus bas */ }
     try { maj.demander(d.action, auth.user); } catch (e) { return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json); }
     console.log(`[console] ${d.action} demandé par ${String(auth.user).replace(/[^\w.@-]/g, '_')}`);
+    noter('mise à jour', d.action);
     return send(res, 200, JSON.stringify({ ok: true }), json);
   }
   // --- Identifiants canari (réservé à l'admin complet) ---
@@ -747,9 +770,10 @@ async function handleAdmin(req, res, p) {
     try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
     try {
       // Un canari ne doit pas porter l'identifiant d'un vrai agent.
-      const look = await withTimeout(adLookup(cfg.adCheck, extractEmail(d.username, ORG_DOMAIN) || d.username), 8000, { checked: false });
+      const look = await withTimeout(adLookup(cfg.adCheck, extractEmail(d.username, domaines()[0]) || d.username), 8000, { checked: false });
       if (look.found && !d.force) throw new Error(`« ${d.username} » correspond à un compte réel de l'AD : choisir un autre identifiant`);
       canaries.create(d);
+      noter('canari créé', d.username);
       return send(res, 200, JSON.stringify({ ok: true, canaries: canaries.list() }), json);
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
@@ -758,7 +782,9 @@ async function handleAdmin(req, res, p) {
   if (req.method === 'POST' && sub.startsWith('/api/canaries/') && sub.endsWith('/delete')) {
     if (!isAdmin) return forbid();
     const id = decodeURIComponent(sub.slice('/api/canaries/'.length, -'/delete'.length));
+    const cible = canaries.list().find((c) => c.id === id);
     const ok = canaries.remove(id);
+    if (ok) noter('canari supprimé', cible.username);
     return send(res, ok ? 200 : 404, JSON.stringify({ ok, canaries: canaries.list() }), json);
   }
 
@@ -772,7 +798,7 @@ async function handleAdmin(req, res, p) {
   // la racine de la console affiche la vue exécutive par défaut (voir le catch-all plus bas).
   if (sub === '/detail' || sub === '/detail/') {
     return send(res, 200, render(dashTpl, {
-      base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''), domaine: esc(ORG_DOMAIN),
+      base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''), domaine: esc(domaines().join(', ')),
     }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   }
 
@@ -789,6 +815,7 @@ async function handleAdmin(req, res, p) {
     try {
       users.create({ login: d.login, password: d.password, email: d.email, role: d.role,
         notify: d.notify === true || d.notify === 'on' || d.notify === 'true' });
+      noter('compte créé', `${d.login} (${d.role === 'admin' ? 'administrateur' : 'lecture'})`);
       return send(res, 200, JSON.stringify({ ok: true, users: users.list() }), json);
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
@@ -798,6 +825,7 @@ async function handleAdmin(req, res, p) {
     if (!isAdmin) return forbid();
     const login = decodeURIComponent(sub.slice('/api/users/'.length, -'/delete'.length));
     const ok = users.remove(login);
+    if (ok) noter('compte supprimé', login);
     return send(res, ok ? 200 : 404, JSON.stringify({ ok, login, users: users.list() }), json);
   }
 
@@ -808,12 +836,14 @@ async function handleAdmin(req, res, p) {
     if (!isAdmin) return forbid();
     const id = decodeURIComponent(sub.slice('/api/attempts/'.length));
     const ok = store.remove(id);
+    if (ok) noter('tentative supprimée', id);
     return send(res, ok ? 200 : 404, JSON.stringify({ ok, id }), json);
   }
   if (req.method === 'POST' && sub.startsWith('/api/attempts/') && sub.endsWith('/delete')) {
     if (!isAdmin) return forbid();
     const id = decodeURIComponent(sub.slice('/api/attempts/'.length, -'/delete'.length));
     const ok = store.remove(id);
+    if (ok) noter('tentative supprimée', id);
     return send(res, ok ? 200 : 404, JSON.stringify({ ok, id }), json);
   }
 
@@ -831,6 +861,7 @@ async function handleAdmin(req, res, p) {
 
   if (sub === '/api/test-mail') {
     if (!isAdmin) return forbid();
+    noter('courriel d’essai');
     const m = cfg.mail || {};
     const to = (m.to || []).join(', ') || '(aucun destinataire configuré)';
     sendMail(m, {
@@ -844,10 +875,11 @@ async function handleAdmin(req, res, p) {
   }
 
   if (sub === '/api/export.csv') {
+    noter('export des tentatives');
     const rows = [['date', 'ip', 'pays', 'asn', 'ip_abus_score', 'ip_signalements', 'ip_tor',
       'username', 'email', 'mot_de_passe', 'longueur',
       'pwned_count', 'mx_valide', 'jetable', 'fuites_email',
-      'risque_score', 'risque_niveau', 'risque_verdict', 'user_agent', 'portail', 'canari']];
+      'risque_score', 'risque_niveau', 'risque_verdict', 'user_agent', 'portail', 'canari', 'politique_mdp']];
     for (const a of withRisk(store.all())) {
       const r = a.reputation || {};
       const g = a.geo || {};
@@ -864,6 +896,7 @@ async function handleAdmin(req, res, p) {
         a.risk.score, a.risk.level, a.risk.verdict,
         (a.ua || '').replace(/[\r\n]/g, ' '),
         a.portal || 'owa', a.canary ? a.canary.kind : '',
+        !a.politique ? '' : a.politique.conforme ? 'conforme' : a.politique.manques.join(' | '),
       ]);
     }
     const csv = rows.map((row) => row.map((c) => {
@@ -891,7 +924,7 @@ async function handleAdmin(req, res, p) {
 }
 
 function serveVpn(res, error) {
-  if (THEME_VPN === 'neutre') {
+  if (themeVpn() === 'neutre') {
     return send(res, 200, pageNeutre((portails.vpn && portails.vpn.title) || 'Accès distant', '/remote/logincheck', error), {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, no-store', 'Server': 'nginx',
     });
@@ -905,6 +938,7 @@ function serveVpn(res, error) {
 async function handleVpn(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
+  if (p === '/robots.txt') return send(res, 200, ROBOTS, { 'Content-Type': 'text/plain; charset=utf-8' });
   if (p === '/remote/logincheck' && req.method === 'POST') {
     const body = await readBody(req);
     const form = parseForm(body);
@@ -941,7 +975,7 @@ function creerServeur(ecouteur, tlsOpts) {
 
 const proto = TLS ? 'https' : 'http';
 creerServeur(onReq, TLS).listen(cfg.port, cfg.host, () => {
-  console.log(`Leurre messagerie (habillage ${THEME_MAIL}) à l'écoute sur ${proto}://${cfg.host}:${cfg.port}`);
+  console.log(`Leurre messagerie (habillage ${themeMail()}) à l'écoute sur ${proto}://${cfg.host}:${cfg.port}`);
   if (!ADMIN_PORT) console.log(`Console  : ${proto}://${cfg.host}:${cfg.port}${adminPath}  (user: ${cfg.admin.user})`);
   console.log(`Capture  : plaintext=${EN_CLAIR}  |  conservation=${store.retentionDays || 'illimitée'} j  |  HIBP-pwd=${!!cfg.enrichment.pwnedPasswords}  geoip=${!!cfg.enrichment.geoip}  hibp-breaches=${!!cfg.enrichment.hibpBreaches}`);
 });
@@ -963,7 +997,7 @@ if (vpnCfg.enabled !== false && vpnCfg.port) {
   creerServeur((req, res) => {
     handleVpn(req, res).catch((e) => { console.error('vpn handler error', e); try { send(res, 500, ''); } catch { /* */ } });
   }).listen(vpnCfg.port, vpnCfg.host || cfg.host, () => {
-    console.log(`Leurre VPN (habillage ${THEME_VPN}) à l'écoute sur http://${vpnCfg.host || cfg.host}:${vpnCfg.port}`);
+    console.log(`Leurre VPN (habillage ${themeVpn()}) à l'écoute sur http://${vpnCfg.host || cfg.host}:${vpnCfg.port}`);
   });
 }
 

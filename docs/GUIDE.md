@@ -46,22 +46,47 @@ Ses limites :
 
 ## 3. Fonctionnement
 
+```mermaid
+flowchart TB
+  A["Visiteur ou attaquant"]
+  D["DNS public<br/>messagerie, acces, vpn"]
+  P["Pare-feu et reverse-proxy<br/>certificat TLS"]
+  S["Services choisis sur Internet<br/>fuites, réputation, courriel"]
+  subgraph DMZ["DMZ : suffit à faire fonctionner le leurre"]
+    H["Honeypot<br/>8080 messagerie et accès distant<br/>10443 VPN<br/>9090 console"]
+  end
+  subgraph LAN["Réseau interne : facultatif"]
+    R["Relais ad-broker<br/>8099, détient la clé de l'API"]
+    API["API d'annuaire<br/>HTTPS"]
+    AD[("Active Directory")]
+    ADM["Administrateurs"]
+  end
+  A -->|"1. cherche le nom"| D
+  A -->|"2. HTTPS 443"| P
+  P -->|"X-Forwarded-For"| H
+  H -->|"HTTPS 443, SMTP 587"| S
+  ADM -->|"console, 9090"| H
+  H -.->|"règle à ouvrir : 8099, vers le relais seulement"| R
+  R --> API
+  API --> AD
 ```
-  Internet
-     │
-     ▼
-┌──────────────┐  X-Forwarded-For   ┌─────────────── DMZ ───────────────┐
-│ Pare-feu /   │ ─────────────────► │ Honeypot                          │
-│ reverse-proxy│                    │  8080   messagerie, accès distant │
-│ (certificat) │                    │  10443  VPN                       │
-└──────────────┘                    │  9090   console ◄── réseau        │
-                                    │                     d'administration
-                                    └──┬───────────────┬────────────────┘
-                    HTTPS sortant      │               │  facultatif
-                    (réputation, mail) ▼               ▼
-                               Services choisis   Relais d'annuaire ──► API annuaire
-                                                  (serveur interne)     ──► Active Directory
-```
+
+Les pointillés sont la seule liaison de la DMZ vers le réseau interne. Elle n'existe que si vous la créez.
+
+### Deux façons de l'installer
+
+| | **Leurre seul en DMZ** | **Leurre relié à l'annuaire** |
+|---|---|---|
+| À installer | le honeypot | le honeypot, plus le relais et une API d'annuaire sur le réseau interne |
+| Liaison DMZ → réseau interne | **aucune** | une règle de pare-feu, vers le relais seulement |
+| Captures, score, canaris, alertes, fuites connues | oui | oui |
+| Comparaison à la politique de mot de passe | oui | oui |
+| Dire si le compte visé existe | non | oui |
+| **Vérifier si le mot de passe saisi est le bon** | **non** | oui |
+| Désactiver le compte touché | non | oui, si vous l'activez |
+
+**Le leurre fonctionne très bien seul en DMZ.** C'est le mode d'origine et le plus sûr. En contrepartie, il
+ne peut pas vérifier les mots de passe : il dit qu'une saisie est vraisemblable, jamais qu'elle est valide.
 
 À chaque saisie :
 
@@ -92,7 +117,7 @@ Règles de pare-feu :
 | Entrant | tout autre | tous | refuser |
 | Sortant | honeypot → services choisis au chapitre 6 | 443, DNS | autoriser |
 | Sortant | honeypot → serveur de courriel | 587 | si alertes par SMTP |
-| Sortant | honeypot → relais d'annuaire | 8099 | si annuaire |
+| Sortant | honeypot → relais d'annuaire (réseau interne) | 8099 | seulement si annuaire (chapitre 8) |
 | Sortant | honeypot → réseau interne | tous | **refuser** |
 
 Posez ces règles sur un équipement **extérieur** à la machine : les ports publiés par Docker
@@ -123,7 +148,8 @@ Puis modifiez dans `config.json` :
 - `admin.path` et `admin.password` avec ces valeurs. **L'adresse de la console est propre à chaque instance** :
   tirez-la au hasard, gardez-la secrète et communiquez-la, avec le mot de passe, à la personne qui exploitera le
   leurre, au moment de la mise en œuvre. Le mot de passe du modèle est refusé ;
-- `branding.orgName` et `branding.orgDomain` : nom affiché et domaine de messagerie ;
+- `branding.orgName` et `branding.orgDomain` : nom affiché et domaine de messagerie (plusieurs possibles, séparés
+  par des virgules) ;
 - `portals.mail.host` et `portals.remoteHosts` : noms d'hôte des leurres ;
 - `capture.trustedProxy` : adresse du reverse-proxy **vue depuis le honeypot**.
 
@@ -163,7 +189,45 @@ ssh -L 9090:127.0.0.1:9090 utilisateur@honeypot
 
 La tentative « essai » doit apparaître sous `<admin.path>/detail`. Supprimez-la.
 
-### 5.5 Publier les leurres
+### 5.5 Créer les noms DNS
+
+Chaque leurre a son nom public. Dans la zone DNS **publique** de votre domaine, créez un enregistrement par
+nom, qui pointe vers l'adresse publique du reverse-proxy, **jamais** vers celle du honeypot :
+
+| Nom | Type | Valeur | Leurre |
+|---|---|---|---|
+| `messagerie.example.org` | A | IP publique du reverse-proxy | messagerie |
+| `acces.example.org` | A | IP publique du reverse-proxy | accès distant |
+| `vpn.example.org` | A | IP publique du reverse-proxy | VPN |
+
+- Ajoutez un AAAA seulement si le reverse-proxy répond vraiment en IPv6.
+- **Ne reprenez pas un nom encore utilisé par vos agents.** Si vous réutilisez un ancien nom (`owa`, `webmail`),
+  vérifiez d'abord qu'aucun poste, téléphone ni favori ne s'en sert encore.
+- **DNS interne.** Si vous avez aussi une zone interne pour ce domaine, n'y créez pas ces noms : les agents n'ont
+  rien à faire sur le leurre.
+- **Certificat.** Il doit couvrir ces noms. Un certificat public est inscrit dans des registres consultables par
+  tous : le nom sera vite découvert, ce qui convient à un leurre. N'y mettez donc aucun nom à garder secret, et ne
+  donnez pas de nom DNS public à la console.
+- Reportez les noms dans `portals.mail.host` et `portals.remoteHosts`. Le leurre VPN se distingue par son port
+  (10443), pas par son nom.
+
+Vérifiez depuis l'extérieur, puis attendez la fin du délai (TTL) avant de conclure à une erreur :
+
+```bash
+dig +short messagerie.example.org @9.9.9.9     # doit donner l'IP publique du reverse-proxy
+```
+
+**Pour les alertes par courriel**, le domaine de `mail.senderEmail` doit autoriser l'expéditeur, sinon les
+alertes finissent en indésirables :
+
+- **Brevo** : déclarez le domaine dans Brevo et publiez exactement les enregistrements qu'il affiche (code de
+  vérification, DKIM, DMARC) ;
+- **SMTP** : le serveur utilisé doit figurer dans le SPF du domaine (un seul enregistrement SPF par domaine) et,
+  si possible, signer en DKIM.
+
+Un sous-domaine réservé aux alertes, par exemple `alertes.example.org`, évite de toucher au domaine principal.
+
+### 5.6 Publier les leurres
 
 Sur le reverse-proxy, dirigez `messagerie.example.org` et `acces.example.org` vers le port 8080, et
 l'hôte VPN vers le port 10443. Avec nginx :
@@ -180,14 +244,21 @@ location / {
 vérifiez que l'adresse affichée est bien celle du téléphone. Si c'est celle du proxy, corrigez
 `capture.trustedProxy`.
 
+**Indexation.** Les leurres sont faits pour être **trouvés** : ils se présentent aux moteurs comme un vrai
+accès (`robots.txt` permissif, pages en `index, follow`). La **console**, au contraire, ne doit jamais être
+indexée ; elle s'en protège par l'en-tête `X-Robots-Tag: noindex` et par l'authentification. Son chemin secret
+n'est **jamais** écrit dans `robots.txt` (ce serait le révéler) : ne l'ajoutez nulle part côté reverse-proxy non
+plus. Si votre reverse-proxy impose son propre `robots.txt`, faites-y passer les noms des leurres et n'y nommez
+pas la console.
+
 > ⚠️ **Habillages de produits tiers.** Ce dépôt est livré avec deux habillages actifs qui imitent une page
 > Microsoft Outlook et une page Sophos. Ces apparences et ces marques appartiennent à leurs éditeurs : les
 > avoir ici ne vous en donne aucun droit. Ne les exposez que pour un leurre interne autorisé par écrit,
 > jamais sur un service public ni comme une vraie page d'hameçonnage, et faites-le valider par votre service
-> juridique (chapitre 11). Pour une page sans marque, réglez `portals.mail.theme` et `portals.vpn.theme` sur
-> `"neutre"`.
+> juridique (chapitre 11). Pour une page sans marque, choisissez « neutre » dans la console
+> (Paramètres, Portails) ou réglez `portals.mail.theme` et `portals.vpn.theme` sur `"neutre"`.
 
-### 5.6 Semer un canari (conseillé)
+### 5.7 Semer un canari (conseillé)
 
 Console → « Canaris » : créez un faux identifiant et déposez-le là où seul un intrus le lirait, par
 exemple dans un vieux fichier d'un partage. Notez l'emplacement. S'il est saisi, même une fois,
@@ -196,8 +267,8 @@ l'alerte part avec un score de 100.
 ## 6. Réglages
 
 `config.json` est lu au démarrage : relancez ensuite avec `docker compose restart`. Les réglages
-marqués ◆ se changent aussi dans la console (« Clés ») ; la valeur de la console, gardée dans
-`data/settings.json`, l'emporte alors sur `config.json`.
+marqués ◆ se changent aussi dans la console (« Paramètres »), sans redémarrage ; la valeur de la console, gardée
+dans `data/settings.json`, l'emporte alors sur `config.json`. Les autres ne sont que dans `config.json`.
 
 ### Écoute et console
 
@@ -209,6 +280,7 @@ marqués ◆ se changent aussi dans la console (« Clés ») ; la valeur de la c
 | `admin.user`, `admin.password` | compte principal | 20 caractères ou plus |
 | `admin.port` | port réservé à la console ; absent, elle partage celui du leurre | toujours le renseigner |
 | `admin.host` | adresse d'écoute de la console | `0.0.0.0` avec Docker, `127.0.0.1` sans |
+| `admin.journalDays` | durée de conservation du journal de la console, en jours | 365 |
 
 Avec Docker, `ADMIN_BIND` choisit l'adresse du serveur qui publie la console, et `BIND`, `PORT`,
 `VPN_BIND` et `VPN_PORT` celles des leurres. Écrivez-les dans un fichier `.env`. Dix mots de passe
@@ -216,6 +288,11 @@ refusés bloquent une adresse pendant 15 minutes.
 
 Créez un compte par personne (« Comptes »). Le rôle « lecture » ne voit jamais un mot de passe en clair
 et ne modifie rien.
+
+**Journal.** La console note les connexions, les refus et chaque modification : qui, quand, depuis quelle
+adresse, ancienne et nouvelle valeur. Un secret n'y figure jamais, seulement le fait qu'il a changé. Le journal
+se lit dans la console (administrateurs) et ne s'y efface pas. Il vit dans `data/journal.jsonl`, sur la machine
+exposée : copiez-le ailleurs s'il doit servir de preuve.
 
 ### Capture et conservation
 
@@ -235,15 +312,35 @@ production, renseignez-le, en listant **tous** les relais traversés.
 
 | Réglage | Rôle |
 |---|---|
-| `portals.mail.theme`, `portals.vpn.theme` | `neutre` : page générique fournie |
+| `portals.mail.theme`, `portals.vpn.theme` ◆ | `outlook` et `sophos` (modèle), ou `neutre` : page générique sans marque |
 | `portals.mail.title`, `portals.vpn.title` | titre affiché |
 | `portals.mail.host` | nom d'hôte utilisé dans les redirections |
 | `portals.remoteHosts` | noms d'hôte qui ouvrent directement « accès distant », sinon `/acces-distant/` |
 | `portals.vpn.enabled`, `portals.vpn.port` | leurre VPN ; avec Docker, `VPN_PORT` doit avoir la même valeur |
-| `branding.orgName`, `branding.orgDomain` | nom affiché ; domaine des adresses considérées comme internes |
+| `branding.orgName` ◆ | nom de la ville ou de l'organisation, affiché sur la page neutre, sur l'accès distant et dans la console |
+| `branding.orgDomain` ◆ | domaine à surveiller, ou plusieurs séparés par des virgules. Une adresse de ces domaines est « interne » et pèse plus dans le score. Le premier complète un identifiant saisi sans domaine |
 
 Vous pouvez adapter `views/portal-neutre.html`. Imiter la page d'un éditeur demande **son accord** :
 logos, polices et pages sont protégés.
+
+### Politique de mot de passe
+
+Reprenez ici les règles de votre annuaire. Chaque saisie leur est comparée :
+
+- **conforme** : ce pourrait être un vrai mot de passe de chez vous, le score monte ;
+- **non conforme** : ce n'est pas celui d'un compte à jour. Attention aux vieux comptes dont le mot de passe n'a pas
+  changé depuis l'entrée en vigueur des règles.
+
+| Réglage | Rôle | Modèle |
+|---|---|---|
+| `passwordPolicy.enabled` ◆ | faire la comparaison | `true` |
+| `passwordPolicy.minLength` ◆ | longueur minimale | 12 |
+| `passwordPolicy.minCategories` ◆ | nombre de types de caractères exigés parmi minuscules, majuscules, chiffres et autres ; 3 correspond à la « complexité » d'Active Directory | 3 |
+| `passwordPolicy.forbidUsername` ◆ | refuser un mot de passe qui contient l'identifiant | `true` |
+| `passwordPolicy.forbiddenWords` ◆ | mots interdits, séparés par des virgules (nom de la ville, du service) | vide |
+
+La comparaison se fait à la saisie et seul son résultat est gardé. Changer les règles ne modifie donc pas les
+tentatives déjà enregistrées. Elle ne demande aucune liaison avec l'annuaire.
 
 ### Enrichissement
 
@@ -304,8 +401,33 @@ adresse aide rarement longtemps, et peut gêner des utilisateurs légitimes. Con
 
 ## 8. Brancher un annuaire (facultatif)
 
-Le honeypot fonctionne très bien sans. N'y venez qu'après quelques semaines d'usage, car cette fonction
-fait sortir un flux de la DMZ vers l'interne.
+**Le leurre fonctionne seul en DMZ, sans ce chapitre.** Dans ce cas il ne vérifie pas les mots de passe saisis.
+N'y venez qu'après quelques semaines d'usage, car cette fonction ouvre un flux de la DMZ vers l'interne.
+
+### Où placer quoi
+
+```
+   DMZ                │ pare-feu │          Réseau interne (LAN)
+ ┌───────────┐  HTTPS │          │ ┌──────────────┐ HTTPS ┌───────────────┐    ┌───────────┐
+ │ Honeypot  │ ───────┼── 8099 ──┼►│ Relais       │ ────► │ API d'annuaire│ ─► │ Active    │
+ │ URL + clé │        │  règle   │ │ URL + clé    │       │               │    │ Directory │
+ │ du relais │        │ à ouvrir │ │ de l'API     │       │               │    │           │
+ └───────────┘        │          │ └──────────────┘       └───────────────┘    └───────────┘
+```
+
+- **L'API d'annuaire et le relais doivent être sur le réseau interne**, jamais en DMZ ni sur Internet.
+- **Ouvrez une seule règle sur le pare-feu (WAF)** : source, l'adresse du honeypot ; destination, l'adresse du relais ;
+  port TCP 8099. Pas de règle vers l'API ni vers les contrôleurs de domaine. Sans elle, la console indique que la
+  vérification n'a pas abouti et le reste continue de fonctionner.
+- **Deux adresses et deux clés, à ne pas confondre :**
+
+| Quoi | Où le saisir |
+|---|---|
+| Adresse et clé du **relais** | console, « Paramètres », « Vérification dans l'annuaire » (`adCheck.brokerUrl`, `adCheck.brokerToken` ◆) |
+| Adresse et clé de l'**API d'annuaire** | sur le relais, `ad-broker/config.json` (`apm.url`, `apm.key`) |
+
+La clé de l'API ne se saisit jamais dans le honeypot : il est exposé à Internet, et qui le compromettrait pourrait
+alors interroger tout l'annuaire. Avec la seule clé du relais, il n'obtient que trois demandes, comptées et limitées.
 
 ### Ce qu'il faut
 
@@ -326,6 +448,8 @@ d'activer ou de désactiver ne s'ajoute qu'à l'étape 4, sur les seules unités
 
 ### Installer le relais
 
+Sur un serveur du réseau interne :
+
 ```bash
 cd ad-broker
 cp config.example.json config.json    # apm.url, apm.key, brokerToken (openssl rand -hex 32), allowFrom
@@ -339,6 +463,14 @@ Activez `https` dans ce fichier (clé et certificat à monter dans le conteneur)
 les mots de passe saisis traversent le réseau en clair. Si le certificat vient de votre autorité
 interne, le honeypot doit la connaître : montez-la et indiquez-la dans `NODE_EXTRA_CA_CERTS`.
 `allowFrom` n'admet que l'adresse du honeypot.
+
+Ouvrez ensuite la règle de pare-feu, et vérifiez depuis le honeypot qu'elle passe :
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<relais>:8099/healthz     # 200
+```
+
+Saisissez enfin l'adresse et la clé du relais dans la console.
 
 ### Avancer par étapes
 
@@ -394,7 +526,8 @@ sudo COMPOSE_FILE=docker-compose.yml:docker-compose.console.yml outils/installer
 Le honeypot étant exposé, il ne se met pas à jour lui-même : il n'a ni accès à Docker, ni droit d'écrire
 son code. La console dépose une demande ; une tâche du serveur la traite dans la minute. Elle ne prend le
 code que sur la branche `main` du dépôt cloné, refuse un historique réécrit ou des fichiers modifiés sur
-place, attend dix minutes entre deux mises à jour et remet l'ancienne version si la nouvelle ne démarre pas.
+place, attend dix minutes entre deux mises à jour et remet l'ancienne version si la nouvelle ne démarre pas. Un fichier
+copié à la main qui porte le nom d'un fichier de la nouvelle version est mis de côté dans `maj/etat/ecartes`.
 
 À savoir : qui contrôle le dépôt d'origine contrôle votre honeypot. Pour garder la main, clonez votre propre
 copie, ou exigez des commits signés (`SIGNATURE=oui` dans `outils/mise-a-jour.sh`, clés importées sur le
@@ -413,7 +546,7 @@ docker compose logs --tail 50 honeypot
 Comparez `config.example.json` au vôtre : un réglage absent garde son ancien comportement. Mettez aussi
 l'image de base à jour chaque mois avec `docker compose build --pull`.
 
-**Sauvegarder** : `config.json` et le dossier `data` (captures, comptes, canaris, clés). La sauvegarde
+**Sauvegarder** : `config.json` et le dossier `data` (captures, comptes, canaris, clés, journal). La sauvegarde
 contient des données personnelles et des secrets : chiffrez-la, et appliquez-lui la même durée de
 conservation.
 
@@ -442,6 +575,9 @@ sa clé.
 | Console : 403 « origine refusée » | le proxy devant la console change l'en-tête `Host` ; le conserver |
 | Toutes les tentatives ont la même adresse | `capture.trustedProxy` incomplet, ou `X-Forwarded-For` non transmis |
 | « débit dépassé » dans le journal | envoi massif en cours ; rien à faire, le leurre continue de répondre |
+| Annuaire sans réponse | règle de pare-feu de la DMZ vers le relais absente, ou adresse du honeypot absente de `allowFrom` (chapitre 8) |
+| Le nom d'un leurre ne répond pas | enregistrement DNS absent, pas encore diffusé, ou pointant vers le honeypot au lieu du reverse-proxy (§ 5.5) |
+| « Git a refusé la nouvelle version » | voir `maj/etat/construction.log` sur le serveur |
 | Annuaire « non testée » | garde-fou du relais : la raison est indiquée entre parenthèses |
 
 ## 11. Cadre légal en France : points à faire valider

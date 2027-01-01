@@ -1,4 +1,6 @@
 {
+  "_doc": "https://github.com/Ivry94/HoneyPot/blob/main/docs/GUIDE.md",
+
   "port": 8080,
   "host": "0.0.0.0",
 
@@ -13,7 +15,8 @@
     "user": "admin",
     "password": "CHANGE-MOI-vraiment",
     "port": 9090,
-    "host": "0.0.0.0"
+    "host": "0.0.0.0",
+    "journalDays": 365
   },
 
   "capture": {
@@ -24,6 +27,14 @@
     "maxPerIpPerMinute": 30,
     "maxPerMinute": 300,
     "trustedProxy": ""
+  },
+
+  "passwordPolicy": {
+    "enabled": true,
+    "minLength": 12,
+    "minCategories": 3,
+    "forbidUsername": true,
+    "forbiddenWords": ""
   },
 
   "enrichment": {
