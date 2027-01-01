@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2027-01-01",
+    "nouveautes": ["Courriel quand une nouvelle connexion aux faux services du réseau interne est détectée (groupé, sans redite pendant 6 heures)"],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.13.1",
     "date": "2027-01-01",
     "nouveautes": [],

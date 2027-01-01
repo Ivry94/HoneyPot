@@ -39,6 +39,7 @@ import { chargerHabillages, listerHabillages } from './lib/habillages.js';
 import { iocCsv, stixBundle, blocklistTexte, ligneCef, envoyerSyslog } from './lib/diffusion.js';
 import { carteMondeSvg } from './lib/carte.js';
 import { grouperSessions } from './lib/sessions.js';
+import { veilleSondes } from './lib/sondes-alerte.js';
 import { sondesActives, lireSondes, reglageSondes } from './lib/sondes-lecture.js';
 import { pousserCapture } from './lib/collecteur-client.js';
 
@@ -170,6 +171,23 @@ const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'
 // --- Résumé hebdomadaire et état des leurres ---------------------------------
 const urgent = (a) => a.adValid === true || !!a.canary || a.risk.score >= 70;
 const destinataires = () => users.notifyRecipients();
+
+// Sondes du réseau interne : un courriel aux comptes qui ont coché les notifications.
+// « sondes.alerte: false » le coupe.
+const passageSondes = veilleSondes({
+  fichier: path.join(DATA_DIR, 'sondes-vues.json'),
+  lire: () => lireSondes(reglageSondes(cfg)),
+  envoyer: async (msg) => {
+    const to = destinataires();
+    if (!to.length) return;
+    await sendMail({ ...cfg.mail, to }, msg);
+    console.log(`[mail] alerte réseau envoyée (${to.length} destinataire(s))`);
+  },
+});
+setInterval(() => {
+  if (!cfg.mail?.enabled || cfg.sondes?.alerte === false || !sondesActives(reglageSondes(cfg))) return;
+  passageSondes().catch((e) => console.error('[mail] alerte réseau :', e.message));
+}, 60000).unref();
 let dernierEnvoi = null; // { le, ok, detail } : dernier courriel tenté depuis le démarrage
 async function envoyerResume() {
   const to = destinataires();

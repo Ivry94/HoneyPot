@@ -126,3 +126,7 @@ les lit à la demande et n'enregistre rien.
 
 Si le leurre est exposé sur Internet, pesez ceci : sa compromission donnerait la lecture de ces sondes,
 donc d'adresses internes.
+
+Un courriel part (vérification chaque minute) aux comptes de la console qui ont coché les notifications,
+si l'envoi de courriel est activé. Une même adresse sur un même service n'est pas redite avant 6 heures.
+`"sondes": { "alerte": false }` le coupe. Le message contient des adresses internes.
