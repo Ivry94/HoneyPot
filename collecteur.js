@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CollecteurStore } from './lib/collecteur-store.js';
 import { Debit } from './lib/limites.js';
+import { ligneCefSonde, envoyerSyslog } from './lib/diffusion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -133,6 +134,7 @@ async function ingerer(req, res) {
     console.warn('[ingest] mot de passe présent dans la charge utile : écarté (instance', instance + ')');
   }
   const capture = store.ajouter(instance, normaliser(brut, instance));
+  versSiem(capture);
   return envoyerJson(res, 202, { ok: true, id: capture.id || null });
 }
 
@@ -180,6 +182,14 @@ function captures(params) {
 // Windows (LLMNR, NBT-NS, mDNS, SSDP) est du bruit de fond et reste dans la console du collecteur.
 const DECOUVERTE = new Set(['sonde:llmnr', 'sonde:nbtns', 'sonde:mdns', 'sonde:ssdp']);
 const LECTURE = String(cfg.tokenLecture || '');
+// Envoi des mêmes sondes au SIEM, depuis le réseau interne. « siem » absent : rien ne part.
+const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
+function versSiem(capture) {
+  const portal = String(capture.portal || '');
+  if (!cfg.siem || !cfg.siem.host || !portal.startsWith('sonde:') || DECOUVERTE.has(portal)) return;
+  envoyerSyslog({ ...cfg.siem, enabled: true }, ligneCefSonde(capture, { version: VERSION, org: cfg.siem.org || 'Honeypot' })).catch(() => {});
+}
+
 function servirSondes(req, res) {
   const jeton = String(req.headers['x-collecteur-lecture'] || '');
   // Jeton de lecture distinct : il ne donne accès ni à la console, ni à l'ingestion.

@@ -31,7 +31,7 @@ import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
 import { MiseAJour, installerSiDisponible } from './lib/maj.js';
 import { construireResume, resumeDu } from './lib/resume.js';
-import { adSante } from './lib/adcheck.js';
+import { adSante, versRelais } from './lib/adcheck.js';
 import { adresseClient, creerListe } from './lib/clientip.js';
 import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
@@ -575,10 +575,12 @@ async function enrich(attempt, password) {
 // Envoi d'une capture au SIEM (CEF/syslog), sans bloquer ni faire échouer la capture.
 function diffuserSiem(a) {
   const c = cfg.diffusion && cfg.diffusion.siem;
-  if (!c || !c.enabled || !c.host) return;
+  if (!c || !c.enabled || !(c.relais || c.host)) return;
   const all = store.all();
   const risk = assessRisk(a, { domaines: domaines(), sameEmailCount: a.email ? all.filter((x) => x.email === a.email).length : 1, sameIpCount: a.ip ? all.filter((x) => x.ip === a.ip).length : 1 });
-  envoyerSyslog(c, ligneCef({ ...a, risk }, { version: VERSION, org: cfg.branding.orgName || 'Honeypot' })).catch(() => {});
+  const ligne = ligneCef({ ...a, risk }, { version: VERSION, org: cfg.branding.orgName || 'Honeypot' });
+  // « relais » : la ligne part par le relais d'annuaire, qui la remet au SIEM sur le réseau interne.
+  (c.relais ? versRelais(cfg.adCheck, '/siem', { ligne }) : envoyerSyslog(c, ligne)).catch(() => {});
 }
 
 // --- Alerte e-mail sur tentative à risque -----------------------------------

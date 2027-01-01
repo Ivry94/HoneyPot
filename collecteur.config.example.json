@@ -13,6 +13,7 @@
   "token": "CHANGE-MOI-jeton-partage-long-et-aleatoire",
 
   "tokenLecture": "",
+  "siem": { "host": "", "port": 514, "proto": "udp", "org": "" },
 
   "admin": {
     "user": "admin",

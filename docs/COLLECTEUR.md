@@ -130,3 +130,9 @@ donc d'adresses internes.
 Un courriel part (vérification chaque minute) aux comptes de la console qui ont coché les notifications,
 si l'envoi de courriel est activé. Une même adresse sur un même service n'est pas redite avant 6 heures.
 `"sondes": { "alerte": false }` le coupe. Le message contient des adresses internes.
+
+## Envoyer au SIEM depuis le réseau interne
+
+`./outils/siem.sh <adresse> <port> <udp|tcp>` sur le serveur interne : le collecteur envoie les connexions
+aux faux services, le relais d'annuaire transmet les tentatives des faux portails. Aucun flux à ouvrir
+depuis la DMZ. Côté leurre : `"diffusion": { "siem": { "enabled": true, "relais": true } }`.

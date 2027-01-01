@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.0",
+    "date": "2027-01-01",
+    "nouveautes": ["Envoi au SIEM depuis le réseau interne : sondes par le collecteur, tentatives des faux portails par le relais d’annuaire"],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.14.0",
     "date": "2027-01-01",
     "nouveautes": ["Courriel quand une nouvelle connexion aux faux services du réseau interne est détectée (groupé, sans redite pendant 6 heures)"],

@@ -14,6 +14,7 @@
 
 import http from 'node:http';
 import net from 'node:net';
+import dgram from 'node:dgram';
 import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -225,6 +226,35 @@ function lireSondes() {
   });
 }
 
+// --- Transmission au SIEM (facultatif) ---------------------------------------
+// Le honeypot confie ses lignes CEF au relais : rien de nouveau à ouvrir depuis la DMZ.
+const SIEM = cfg.siem || {};
+const siemTemps = [];
+// Seulement une ligne CEF du honeypot, sur une ligne, et à débit borné : le honeypot est exposé.
+function ligneAdmise(l) {
+  if (typeof l !== 'string' || l.length > 4000 || /[\r\n\0]/.test(l) || !/^CEF:0\|(?:\\.|[^|\\])*\|Honeypot\|/.test(l)) return false;
+  while (siemTemps.length && siemTemps[0] < Date.now() - 60000) siemTemps.shift();
+  if (siemTemps.length >= 600) return false;
+  siemTemps.push(Date.now());
+  return true;
+}
+function versSiem(ligne) {
+  const trame = Buffer.from(`<109>1 ${new Date().toISOString()} honeypot honeypot - - - ${ligne}`, 'utf8');
+  const port = Number(SIEM.port) || 514;
+  return new Promise((resolve) => {
+    if (SIEM.proto === 'tcp') {
+      let ok = false;
+      const s = net.connect({ host: SIEM.host, port, timeout: 5000 }, () => { ok = true; s.end(trame); });
+      s.on('timeout', () => s.destroy());
+      s.on('error', () => {});
+      s.on('close', () => resolve(ok));
+    } else {
+      const s = dgram.createSocket('udp4');
+      s.send(trame, port, SIEM.host, (e) => { s.close(); resolve(!e); });
+    }
+  });
+}
+
 // --- Routeur ----------------------------------------------------------------
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -242,6 +272,13 @@ async function handle(req, res) {
     if (!COLLECTEUR.url) return send(res, 404, { error: 'not found' });
     const r = await lireSondes();
     return send(res, r.status, r.corps);
+  }
+
+  if (p === '/siem' && req.method === 'POST') {
+    const { ligne } = await readBody(req);
+    if (!SIEM.host) return send(res, 404, { error: 'not found' });
+    if (!ligneAdmise(ligne)) return send(res, 400, { error: 'ligne refusée' });
+    return send(res, 200, { envoye: await versSiem(ligne) });
   }
 
   // Lookup : le compte existe-t-il dans l'AD ? (lecture seule, AUCUN risque de lockout)
