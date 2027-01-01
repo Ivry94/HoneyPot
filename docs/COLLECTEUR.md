@@ -110,3 +110,16 @@ leurre. L'instance continue de tenir sa propre console ; le collecteur n'est qu'
 ```bash
 node --test test/collecteur.test.js
 ```
+
+## Voir les sondes dans la console d'un leurre
+
+La rubrique « Réseau » montre les connexions aux faux services (pas la découverte Windows). La console
+les lit à la demande et n'enregistre rien.
+
+1. Collecteur : ajouter `"tokenLecture"` (16 caractères au moins, différent de `token`), puis redémarrer.
+2. Leurre (`config.json`) : `"sondes": { "url": "https://<collecteur>:8500", "token": "<tokenLecture>", "caFile": "<certificat>" }`,
+   le certificat devant être monté dans le conteneur.
+3. Pare-feu : autoriser le leurre vers le collecteur, port 8500 seulement.
+
+Si le leurre est exposé sur Internet, pesez ceci : sa compromission donnerait la lecture de ces sondes,
+donc d'adresses internes.

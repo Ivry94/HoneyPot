@@ -176,6 +176,21 @@ function captures(params) {
   return liste.slice(0, limite);
 }
 
+// Sondes réseau pour une console distante : connexions aux faux services uniquement. La découverte
+// Windows (LLMNR, NBT-NS, mDNS, SSDP) est du bruit de fond et reste dans la console du collecteur.
+const DECOUVERTE = new Set(['sonde:llmnr', 'sonde:nbtns', 'sonde:mdns', 'sonde:ssdp']);
+const LECTURE = String(cfg.tokenLecture || '');
+function servirSondes(req, res) {
+  const jeton = String(req.headers['x-collecteur-lecture'] || '');
+  // Jeton de lecture distinct : il ne donne accès ni à la console, ni à l'ingestion.
+  if (LECTURE.length < 16 || !egalConstant(jeton, LECTURE)) return envoyer(res, 404, 'Introuvable', { 'Content-Type': 'text/plain; charset=utf-8' });
+  const sondes = store.toutes()
+    .filter((a) => String(a.portal || '').startsWith('sonde:') && !DECOUVERTE.has(a.portal))
+    .slice(0, 200)
+    .map((a) => ({ ts: a.ts, ip: a.ip, portal: a.portal, ua: a.ua, instance: a.instance }));
+  return envoyerJson(res, 200, { sondes });
+}
+
 // --- Console (Basic auth) -----------------------------------------------------
 const PROTECTION_CONSOLE = {
   'X-Frame-Options': 'DENY',
@@ -221,6 +236,7 @@ function onReq(req, res) {
   let pathname;
   try { pathname = new URL(req.url, 'http://localhost').pathname; } catch { return envoyer(res, 400, ''); }
   if (pathname === '/healthz') return envoyerJson(res, 200, { ok: true });
+  if (pathname === '/api/sondes' && req.method === 'GET') return servirSondes(req, res);
   if (pathname === '/api/ingest' || pathname === ADMIN_PATH + '/api/ingest') return ingerer(req, res);
   if (pathname === ADMIN_PATH || pathname.startsWith(ADMIN_PATH + '/')) {
     return handleConsole(req, res, pathname.slice(ADMIN_PATH.length) || '/');

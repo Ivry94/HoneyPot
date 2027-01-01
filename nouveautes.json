@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2027-01-01",
+    "nouveautes": ["Rubrique « Réseau » : les connexions aux faux services du réseau interne, lues à la demande au collecteur, sans être enregistrées ni mêlées aux statistiques ou à la liste de blocage"],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.12.1",
     "date": "2027-01-01",
     "nouveautes": [],

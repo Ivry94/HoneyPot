@@ -12,6 +12,8 @@
 
   "token": "CHANGE-MOI-jeton-partage-long-et-aleatoire",
 
+  "tokenLecture": "",
+
   "admin": {
     "user": "admin",
     "password": "CHANGE-MOI-vraiment",

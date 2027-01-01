@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   analyserLLMNR, analyserNBTNS, analyserSSDP, evenementSonde, risqueSonde,
 } from '../lib/sondes.js';
+import { attendre } from './outils.js';
 
 const RACINE = path.dirname(fileURLToPath(import.meta.url)) + '/..';
 
@@ -80,10 +81,12 @@ test('un faux service TCP remonte une sonde au collecteur, sans mot de passe', a
   fs.writeFileSync(path.join(dir, 'c.json'), JSON.stringify(conf));
 
   const enfant = spawn(process.execPath, [path.join(RACINE, 'capteur.js')],
-    { env: { ...process.env, CAPTEUR_CONFIG: path.join(dir, 'c.json') }, stdio: 'ignore' });
+    { env: { ...process.env, CAPTEUR_CONFIG: path.join(dir, 'c.json') } });
+  let sortie = '';
+  enfant.stdout.on('data', (d) => { sortie += d; });
   t.after(() => { enfant.kill(); col.close(); });
 
-  await new Promise((r) => setTimeout(r, 900)); // laisse le capteur ouvrir ses écoutes
+  await attendre(async () => sortie.includes('faux ssh à l')); // le faux service est ouvert
 
   // sonde : on se connecte au faux SSH et on envoie un secret qui ne doit JAMAIS ressortir
   const secret = 'motdepasse-ULTRASECRET-42';
@@ -93,7 +96,7 @@ test('un faux service TCP remonte une sonde au collecteur, sans mot de passe', a
     setTimeout(() => { s.destroy(); resolve(); }, 300);
   });
 
-  await new Promise((r) => setTimeout(r, 1200)); // laisse la remontée partir
+  await attendre(async () => recu.length > 0); // la remontée est arrivée
 
   assert.ok(recu.length >= 1, 'le collecteur doit recevoir au moins une sonde');
   const ev = recu[0];

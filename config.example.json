@@ -39,6 +39,8 @@
     "siem": { "enabled": false, "host": "", "port": 514, "proto": "udp" }
   },
 
+  "sondes": { "url": "", "token": "", "caFile": "" },
+
   "collecteur": { "enabled": false, "url": "", "token": "", "instance": "dmz", "caFile": "" },
 
   "passwordPolicy": {

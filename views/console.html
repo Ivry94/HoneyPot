@@ -382,6 +382,13 @@ details.table td,details.table th{padding:2px 16px 2px 0;text-align:left;font-we
     <div class="vide" id="seVide" hidden>Aucune session pour l’instant.</div>
   </section>
 
+  <section class="vue" id="vue-reseau" hidden>
+    <h1>Réseau interne</h1>
+    <p class="chapo">Connexions aux faux services posés sur le réseau interne. Personne n’a de raison de s’y connecter. L’adresse peut être celle d’un routeur si le trafic est traduit en route.</p>
+    <ul class="liste" id="reListe"></ul>
+    <div class="vide" id="reVide" hidden></div>
+  </section>
+
   <section class="vue" id="vue-canaris" hidden>
     <h1>Canaris</h1>
     <p class="chapo">Un canari est un faux identifiant déposé là où seul un intrus le lirait. S’il est saisi sur un leurre, l’emplacement a été lu : le risque passe à 100 et une alerte part. Ne le donnez jamais à un agent.</p>
@@ -462,6 +469,7 @@ function s(tag, a, ...enfants){ const e = document.createElementNS('http://www.w
 const TRACES = {
   synthese:'M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-7',
   tentatives:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  reseau:'M12 3v6M5 21v-4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M12 9v6M9 3h6v6H9z',
   sessions:'M12 3l8 4l-8 4l-8-4zM4 12l8 4l8-4M4 16.5l8 4l8-4',
   canaris:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
   comptes:'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6',
@@ -595,6 +603,7 @@ const admin = () => E.moi.role === 'admin';
 const RUBRIQUES = [
   { id:'synthese', nom:'Synthèse' }, { id:'tentatives', nom:'Tentatives' },
   { id:'sessions', nom:'Sessions' },
+  { id:'reseau', nom:'Réseau', si:() => E.moi.sondes === true },
   { id:'canaris', nom:'Canaris', admin:true }, { id:'comptes', nom:'Comptes', admin:true, second:true },
   { id:'parametres', nom:'Paramètres', admin:true, second:true }, { id:'journal', nom:'Journal', admin:true, second:true },
   { id:'maj', nom:'Mise à jour', admin:true, second:true },
@@ -615,7 +624,7 @@ const qui = (a) => a.email || a.username || '(identifiant vide)';
 /* ---------- Navigation ---------- */
 function construireNav(){
   const nav = $('nav');
-  const liens = RUBRIQUES.filter((r) => !r.admin || admin()).map((r) =>
+  const liens = RUBRIQUES.filter((r) => (!r.admin || admin()) && (!r.si || r.si())).map((r) =>
     h('a', { href:'#' + r.id, 'data-vue':r.id, class:r.second ? 'second' : null }, icone(r.id), h('span', { text:r.nom })));
   nav.replaceChildren(...liens);
   if (admin()) nav.append(h('button', { type:'button', class:'plus', 'aria-haspopup':'dialog', onclick:ouvrirPlus }, icone('plus'), h('span', { text:'Plus' })));
@@ -660,7 +669,7 @@ async function aller(){
     if (plus) plus.style.color = RUBRIQUES.find((r) => r.id === vue).second ? 'var(--accent)' : '';
     clearInterval(E.minuteurMaj);
     window.scrollTo(0, E.defil[vue] || 0);
-    ({ synthese:chargerCaptures, tentatives:chargerCaptures, sessions:chargerSessions, canaris:chargerCanaris, comptes:chargerComptes,
+    ({ synthese:chargerCaptures, tentatives:chargerCaptures, sessions:chargerSessions, reseau:chargerReseau, canaris:chargerCanaris, comptes:chargerComptes,
       parametres:chargerReglages, journal:chargerJournal, maj:suivreMaj })[vue]();
     if (E.charge) dessinerCaptures();
   }
@@ -1185,6 +1194,20 @@ function dessinerSessions(){
     });
 }
 
+/* ---------- Réseau interne ---------- */
+async function chargerReseau(){
+  try {
+    const j = await api('/api/sondes');
+    const liste = j.sondes || [];
+    $('reVide').hidden = liste.length > 0;
+    $('reVide').textContent = j.erreur ? 'Collecteur injoignable : ' + j.erreur : 'Aucune connexion aux faux services.';
+    $('reListe').replaceChildren(...liste.map((x) => h('li', {},
+      h('div', { class:'haut' }, h('b', { class:'mono', text:x.ip }), h('span', { class:'et', text:String(x.portal || '').replace('sonde:', '') })),
+      h('p', { class:'doux', style:'margin:4px 0', text:new Date(x.ts).toLocaleString('fr-FR') + (x.ua ? ' · ' + x.ua : '') }))));
+  } catch (e) { dire(e.message, true); }
+  if (!E.charge) chargerCaptures();
+}
+
 /* ---------- Canaris ---------- */
 async function chargerCanaris(){
   try { const j = await api('/api/canaries'); E.canaris = j.canaries || []; E.suggestion = j.suggestion || {}; dessinerCanaris(); }
@@ -1668,7 +1691,7 @@ appliquerTheme(THEMES.includes(lire('hp.theme', 'auto')) ? lire('hp.theme', 'aut
   if (admin()) lireMaj();
   setInterval(() => {
     if (document.hidden) return;
-    if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else if (E.vue === 'sessions') chargerSessions(); else rafraichirHeures();
+    if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else if (E.vue === 'sessions') chargerSessions(); else if (E.vue === 'reseau') chargerReseau(); else rafraichirHeures();
   }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (E.vue === 'synthese' || E.vue === 'tentatives')) chargerCaptures(); });
   ouvrirFlux();
