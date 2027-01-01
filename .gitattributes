@@ -9,12 +9,9 @@
 *.eot binary
 *.woff2 binary
 
-# Version partagée (git archive) : sans les habillages de produits tiers, dont les droits ne sont pas
-# à nous, ni les fichiers de déploiement internes. Sans eux, les leurres prennent la page neutre.
-/public export-ignore
-/views/login.real.reason0.html export-ignore
-/views/login.real.reason2.html export-ignore
-/views/portal-vpn.html export-ignore
+# Version partagée (git archive) : sans les fichiers de déploiement internes (adresses et scripts propres
+# à la Ville). Les habillages Outlook et Sophos sont inclus mais restent en « neutre » par défaut
+# (config.example.json) : voir docs/GUIDE.md § 5.5 pour les droits des marques reproduites.
 /outils/publier-github.sh export-ignore
 /DEPLOIEMENT.md export-ignore
 /pulldocker.bat export-ignore

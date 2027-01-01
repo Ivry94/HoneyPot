@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>VPN Portal</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#f7f8f9;font-family:Arial,Helvetica,sans-serif;color:#222;display:flex;align-items:center;justify-content:center}
+.wrap{width:900px;max-width:94vw;display:flex;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08);min-height:420px}
+.lang{position:fixed;top:22px;right:28px;font-size:13px}
+.lang select{padding:7px 12px;border:1px solid #d6dbe0;border-radius:2px;background:#fff;color:#222;min-width:150px}
+.left{width:340px;flex:none;background:#122230;color:#fff;padding:0 34px;display:flex;flex-direction:column}
+.brand{font-weight:800;font-size:26px;letter-spacing:1px;color:#fff;margin:84px 0 26px;font-family:"Arial Narrow",Arial,sans-serif;transform:scaleX(.92);transform-origin:left}
+.lbl{font-size:14px;color:#fff;margin:14px 0 6px}
+input[type=text],input[type=password]{width:100%;padding:9px 10px;border:0;border-radius:2px;font-size:14px;background:#fff;color:#222}
+.btn{width:100%;margin-top:22px;padding:11px;border:0;border-radius:2px;background:#2c86c9;color:#fff;font-size:15px;cursor:pointer}
+.btn:hover{background:#2273b0}
+.err{display:none;background:#fdecec;border:1px solid #f0b4b4;color:#8a1c1c;padding:7px 9px;border-radius:2px;font-size:12px;margin-top:14px}
+.left .spacer{flex:1}
+.userlink{color:#2c86c9;font-size:13px;text-decoration:none;margin-top:24px}
+.userlink:hover{text-decoration:underline}
+.left .foot{font-size:11px;color:#5b6675;margin:14px 0 22px}
+.right{flex:1;background:#1c6fc0;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.right svg{width:150px;height:150px}
+.right .t{font-size:40px;font-weight:600;letter-spacing:.3px}
+</style>
+</head>
+<body>
+<div class="lang">
+  <select disabled><option>English</option></select>
+</div>
+<div class="wrap">
+  <div class="left">
+    <div class="brand">SOPHOS</div>
+    <form method="POST" action="/remote/logincheck" autocomplete="off" id="f">
+      <div class="lbl">Username</div>
+      <input name="username" type="text" autocapitalize="none" spellcheck="false" required>
+      <div class="lbl">Password</div>
+      <input name="password" type="password" id="pw" required>
+      <input type="hidden" name="realm" value="">
+      <input type="hidden" name="ajax" value="1">
+      <button class="btn" type="submit">Login</button>
+      <div class="err" role="alert" {{errorAttr}}>Authentication failed. Please try again.</div>
+    </form>
+    <div class="spacer"></div>
+    <a class="userlink" href="/remote/login">Take me to User portal</a>
+    <div class="foot">© 2023 Sophos Ltd.</div>
+  </div>
+  <div class="right">
+    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2.2l7.6 2.8v5.7c0 4.8-3.25 8.2-7.6 9.5-4.35-1.3-7.6-4.7-7.6-9.5V5l7.6-2.8z" stroke="#fff" stroke-width="1.2"/><rect x="8.6" y="11.1" width="6.8" height="5.6" rx="0.9" stroke="#fff" stroke-width="1.2"/><path d="M9.9 11.1V9a2.1 2.1 0 0 1 4.2 0v2.1" stroke="#fff" stroke-width="1.2"/><circle cx="12" cy="13.4" r="0.8" fill="#fff"/></svg>
+    <div class="t">VPN Portal</div>
+  </div>
+</div>
+<script>
+// Le vrai portail encode le mot de passe en base64 côté client avant envoi (convention
+// du protocole SSL VPN imité) ; le serveur le décode pour la capture.
+document.getElementById('f').addEventListener('submit', function(e){
+  var pw = document.getElementById('pw');
+  var hidden = document.createElement('input');
+  hidden.type = 'hidden'; hidden.name = 'credential';
+  hidden.value = btoa(unescape(encodeURIComponent(pw.value)));
+  pw.name = 'password_plain'; pw.disabled = true;
+  this.appendChild(hidden);
+});
+</script>
+</body>
+</html>
