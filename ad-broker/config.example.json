@@ -31,6 +31,6 @@
     "excludeAccounts": []
   },
 
-  "https": { "enabled": false, "key": "", "cert": "" },
+  "https": { "enabled": true, "key": "certs/relais.key", "cert": "certs/relais.crt" },
   "logFile": "ad-broker.log"
 }

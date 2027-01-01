@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Vérification dans l'annuaire en HTTPS obligatoire, avec le certificat du relais",
+      "Notice de mise en œuvre du relais interne et script de certificat"
+    ],
+    "ameliorations": [],
+    "corrections": [
+      "Le certificat du relais est vérifié par défaut"
+    ]
+  },
+  {
     "version": "1.4.2",
     "date": "2027-01-01",
     "nouveautes": [

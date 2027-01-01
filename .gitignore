@@ -12,3 +12,4 @@ apm_live_*
 .env
 .env.*
 maj/
+certs/

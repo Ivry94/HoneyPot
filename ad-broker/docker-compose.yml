@@ -10,6 +10,8 @@ services:
       # Secrets fournis sur le serveur, jamais dans l'image ni le dépôt.
       - ./config.json:/app/config.json:ro
       - ./ad-broker.log:/app/ad-broker.log
+      # Certificat HTTPS (creer-certificat.sh).
+      - ./certs:/app/certs:ro
     # Compte non privilégié : décommenter APRÈS « chown 1000:1000 config.json ad-broker.log ».
     # user: "1000:1000"
     read_only: true

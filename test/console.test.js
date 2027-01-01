@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { honeypot, RACINE } from './outils.js';
 import { verifierPolitique } from '../lib/politique.js';
+import { adresseRelaisAdmise } from '../lib/adcheck.js';
 
 const J = { 'Content-Type': 'application/json' };
 const regler = (h, o) => h.admin('/api/settings', { method: 'POST', headers: J, body: JSON.stringify(o) });
@@ -127,4 +128,11 @@ test('capture : le réglage de la console prime sur config.json dès le démarra
     fs.writeFileSync(path.join(dir, 'attempts.jsonl'), JSON.stringify({ id: 'a', ts: new Date().toISOString(), username: 'x', password: 'Garde-moi-1', passwordLen: 11 }) + '\n');
   });
   assert.equal((await h.tentatives())[0].password, 'Garde-moi-1');
+});
+
+test('relais : https exigé, sauf essai sur la machine même', async (t) => {
+  const h = await honeypot(t);
+  assert.equal((await regler(h, { adBrokerUrl: 'http://10.0.0.20:8099' })).status, 400);
+  assert.equal((await regler(h, { adBrokerUrl: 'https://10.0.0.20:8099' })).status, 200);
+  assert.deepEqual(['https://r:8099', 'http://127.0.0.1:1', 'http://r:8099', 'n’importe quoi'].map(adresseRelaisAdmise), [true, true, false, false]);
 });

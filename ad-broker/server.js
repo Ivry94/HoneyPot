@@ -343,12 +343,17 @@ const server = (cfg.https && cfg.https.enabled)
       (req, res) => handle(req, res).catch((e) => { console.error(e); try { send(res, 500, { error: 'internal' }); } catch { /* */ } }))
   : http.createServer((req, res) => handle(req, res).catch((e) => { console.error(e); try { send(res, 500, { error: 'internal' }); } catch { /* */ } }));
 
+// Sans HTTPS, jeton et mots de passe traverseraient le réseau en clair : le relais refuse de démarrer.
+if (!(cfg.https && cfg.https.enabled) && !['127.0.0.1', '::1', 'localhost'].includes(cfg.host)) {
+  console.error('[sécurité] https désactivé : créez un certificat (creer-certificat.sh) et activez « https » dans config.json.');
+  process.exit(1);
+}
+
 server.listen(cfg.port || 8099, cfg.host || '0.0.0.0', () => {
   console.log(`AD-broker à l'écoute sur ${cfg.host || '0.0.0.0'}:${cfg.port || 8099}`);
   console.log(`Amont API annuaire : ${APM.url}  |  routes exposées : /ad/lookup, /ad/authenticate, /ad/disable`);
   if (!JETON_OK) console.warn('[sécurité] brokerToken absent ou égal à celui du modèle : toutes les demandes sont refusées.');
   if (!(cfg.allowFrom || []).length) console.warn('[sécurité] allowFrom vide : toute adresse connaissant le jeton est admise.');
-  if (!(cfg.https && cfg.https.enabled)) console.warn('[sécurité] https désactivé : jeton et mots de passe circulent en clair depuis le honeypot.');
   if (APM.rejectUnauthorized === false) console.warn("[sécurité] apm.rejectUnauthorized=false : le certificat de l'API annuaire n'est pas vérifié.");
   console.log(`Garde-fous : skipBadPwd≥${GUARDS.skipIfBadPwdCountGte ?? 3}  maxBind/h=${GUARDS.maxAuthPerHour ?? 30}  1bind/credential=${GUARDS.oncePerCredential !== false}`);
   console.log(`Désactivation auto : enabled=${!!DISABLE.enabled}  dryRun=${DISABLE.dryRun !== false}  maxDisable/h=${DISABLE.maxPerHour ?? 5}  exclus=${(DISABLE.excludeAccounts || []).length}`);

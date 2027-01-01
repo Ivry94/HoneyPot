@@ -54,6 +54,8 @@ const DATA_DIR = process.env.HONEYPOT_DATA || path.join(__dirname, 'data');
 // Réglages de la console : ils surchargent config.json et s'appliquent à chaud. Lus avant le stockage, qui efface
 // au démarrage les mots de passe qu'on ne doit plus conserver.
 const settings = new Settings(DATA_DIR, cfg);
+// Certificat du relais d'annuaire, s'il est auto-signé : data/relais.crt.
+if (cfg.adCheck && !cfg.adCheck.caFile) cfg.adCheck.caFile = path.join(DATA_DIR, 'relais.crt');
 // Le mot de passe saisi n'est écrit en clair que si la configuration le demande explicitement.
 const enClair = () => cfg.capture.storePlaintextPassword === true;
 const store = new Store(DATA_DIR, {
@@ -1081,7 +1083,7 @@ avertir(RELAIS.vide, 'capture.trustedProxy vide : X-Forwarded-For n\'est lu que 
 avertir(RELAIS.tous, 'capture.trustedProxy="*" : l\'adresse source peut être falsifiée par le visiteur.');
 avertir(!ADMIN_PORT, 'admin.port absent : la console est servie sur le même port que le leurre.');
 avertir(cfg.mail && cfg.mail.enabled && cfg.mail.mode !== 'brevo' && cfg.mail.rejectUnauthorized !== true, 'mail.rejectUnauthorized n\'est pas à true : le certificat du serveur SMTP n\'est pas vérifié.');
-avertir(cfg.adCheck && cfg.adCheck.enabled && !/^https:/i.test(cfg.adCheck.brokerUrl || ''), 'adCheck.brokerUrl en http : jeton et mots de passe circulent en clair jusqu\'au relais.');
+avertir(cfg.adCheck && cfg.adCheck.enabled && !/^https:/i.test(cfg.adCheck.brokerUrl || ''), 'adCheck.brokerUrl en http : la vérification dans l\'annuaire est refusée tant que l\'adresse n\'est pas en https.');
 avertir(cfg.adCheck && cfg.adCheck.enabled && /^https:/i.test(cfg.adCheck.brokerUrl || '') && cfg.adCheck.rejectUnauthorized === false, 'adCheck.rejectUnauthorized=false : le certificat du relais n\'est pas vérifié.');
 
 // Arrêt du conteneur : écrire ce qui attend, puis sortir sans délai.

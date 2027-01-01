@@ -86,6 +86,7 @@ export async function relais(t, amont, modif = () => {}) {
   const cfg = JSON.parse(fs.readFileSync(path.join(RACINE, 'ad-broker/config.example.json'), 'utf8'));
   Object.assign(cfg, { port: await portLibre(), host: '127.0.0.1', brokerToken: 'jeton-d-essai', allowFrom: ['127.0.0.1'], logFile: path.join(dir, 'audit.log') });
   cfg.apm.url = amont.url;
+  cfg.https = { enabled: false };
   modif(cfg);
   const fichier = path.join(dir, 'config.json');
   fs.writeFileSync(fichier, JSON.stringify(cfg));

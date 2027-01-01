@@ -1198,7 +1198,7 @@ const CHAMPS = {
   mdpInterdits:{ l:'Mots interdits', t:'texte', aide:'Séparés par des virgules.', ph:'mairie, ville, 2027' },
   adEnabled:{ l:'Vérifier si le compte existe dans l’annuaire', t:'bool', aide:'Lecture seule, sans mot de passe.' },
   adValidate:{ l:'Vérifier aussi le mot de passe saisi', t:'bool', aide:'Le relais l’essaie sur le compte réel, avec ses garde-fous contre le verrouillage.' },
-  adBrokerUrl:{ l:'Adresse de l’API de vérification (relais)', t:'texte', ph:'https://relais.exemple.lan:8099', url:true },
+  adBrokerUrl:{ l:'Adresse de l’API de vérification (relais)', t:'texte', ph:'https://relais.exemple.lan:8099', url:true, aide:'Obligatoirement en https.' },
   adBrokerToken:{ l:'Clé d’accès au relais', t:'secret' },
   adAutoDisable:{ l:'Désactiver le compte dont le mot de passe est valide', t:'bool', aide:'Action réelle sur un compte réel, sans intervention humaine. Le relais reste en simulation tant que vous ne l’avez pas levée chez lui.' },
   adAutoDisableExclude:{ l:'Comptes jamais désactivés', t:'texte', aide:'Identifiants séparés par des virgules : vos comptes d’administration et d’essai.', ph:'p.martin, admin.essai' },
@@ -1319,7 +1319,7 @@ function construireReglages(){
   $('pForm').addEventListener('change', etatEnreg);
   $('pForm').addEventListener('submit', (e) => { e.preventDefault(); enregistrer(); });
   const url = P.ctl.adBrokerUrl;
-  if (url) url.el.addEventListener('input', () => { url.err.textContent = /^http:/i.test(url.el.value.trim()) ? 'En http, la clé et les mots de passe circulent en clair jusqu’au relais.' : ''; });
+  if (url) url.el.addEventListener('input', () => { url.err.textContent = /^http:/i.test(url.el.value.trim()) ? 'Une adresse en http est refusée : utilisez https.' : ''; });
 }
 function remplirReglages(){
   for (const id in P.ctl) {

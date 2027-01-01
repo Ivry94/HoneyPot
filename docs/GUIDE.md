@@ -465,29 +465,10 @@ d'activer ou de désactiver ne s'ajoute qu'à l'étape 4, sur les seules unités
 
 ### Installer le relais
 
-Sur un serveur du réseau interne :
-
-```bash
-cd ad-broker
-cp config.example.json config.json    # apm.url, apm.key, brokerToken (openssl rand -hex 32), allowFrom
-touch ad-broker.log
-sudo chown 1000:1000 config.json ad-broker.log && sudo chmod 600 config.json ad-broker.log
-# décommenter « user: "1000:1000" » dans docker-compose.yml
-docker compose up -d --build
-```
-
-Activez `https` dans ce fichier (clé et certificat à monter dans le conteneur) : sans lui, le jeton et
-les mots de passe saisis traversent le réseau en clair. Si le certificat vient de votre autorité
-interne, le honeypot doit la connaître : montez-la et indiquez-la dans `NODE_EXTRA_CA_CERTS`.
-`allowFrom` n'admet que l'adresse du honeypot.
-
-Ouvrez ensuite la règle de pare-feu, et vérifiez depuis le honeypot qu'elle passe :
-
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://<relais>:8099/healthz     # 200
-```
-
-Saisissez enfin l'adresse et la clé du relais dans la console.
+La marche à suivre complète (installation, certificat HTTPS, pare-feu, branchement du honeypot) est dans
+[`ad-broker/README.md`](../ad-broker/README.md). **HTTPS est obligatoire** : le relais ne démarre pas sans, et le
+honeypot refuse une adresse en `http`. Avec un certificat auto-signé, copiez-le sur le honeypot sous le nom
+`data/relais.crt` ; avec un certificat de votre autorité interne, copiez sous ce nom le certificat de l'autorité.
 
 ### Avancer par étapes
 
