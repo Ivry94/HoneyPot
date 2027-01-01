@@ -180,12 +180,12 @@ location / {
 vérifiez que l'adresse affichée est bien celle du téléphone. Si c'est celle du proxy, corrigez
 `capture.trustedProxy`.
 
-> ⚠️ **Habillages de produits tiers.** Ce dépôt fournit deux habillages qui imitent une page Microsoft
-> Outlook et une page Sophos. Ces apparences et ces marques appartiennent à leurs éditeurs : les trouver
-> ici ne vous en donne aucun droit. Par défaut les leurres servent une page neutre, libre de droits
-> (`portals.mail.theme` et `portals.vpn.theme` à `"neutre"`). N'activez un habillage de produit
-> (`"outlook"`, `"sophos"`) que pour un leurre interne autorisé par écrit, jamais sur un site public ni
-> comme une vraie page d'hameçonnage, et faites-le valider par votre service juridique (chapitre 11).
+> ⚠️ **Habillages de produits tiers.** Ce dépôt est livré avec deux habillages actifs qui imitent une page
+> Microsoft Outlook et une page Sophos. Ces apparences et ces marques appartiennent à leurs éditeurs : les
+> avoir ici ne vous en donne aucun droit. Ne les exposez que pour un leurre interne autorisé par écrit,
+> jamais sur un service public ni comme une vraie page d'hameçonnage, et faites-le valider par votre service
+> juridique (chapitre 11). Pour une page sans marque, réglez `portals.mail.theme` et `portals.vpn.theme` sur
+> `"neutre"`.
 
 ### 5.6 Semer un canari (conseillé)
 
@@ -464,10 +464,10 @@ la protection des données (DPD), le RSSI et le service juridique **avant** la m
   européenne : sous-traitance, transferts.
 - **Désactivation automatique.** Une décision prise sans intervention humaine sur le compte d'un agent :
   quel contrôle, quel recours ?
-- **Marques et apparence.** Les habillages « Outlook » et « Sophos » reproduisent les marques et l'apparence
-  de Microsoft et de Sophos, qui leur appartiennent ; les livrer dans ce dépôt n'en donne aucun droit. Ne les
-  activez que pour un leurre interne autorisé, jamais sur un service public ni comme une vraie page
-  d'hameçonnage. Sans réglage, les leurres prennent la page neutre, libre de droits.
+- **Marques et apparence.** Les habillages « Outlook » et « Sophos », livrés actifs dans ce dépôt, reproduisent
+  les marques et l'apparence de Microsoft et de Sophos, qui leur appartiennent ; les trouver ici n'en donne
+  aucun droit. Ne les exposez que pour un leurre interne autorisé, jamais sur un service public ni comme une
+  vraie page d'hameçonnage. Pour une page sans marque, réglez le thème sur « neutre ».
 - **Pas de riposte.** Accéder au système de l'attaquant relève de l'accès frauduleux (article 323-1 du
   Code pénal).
 - **Incident.** Si un vrai compte est compromis : procédure interne, plainte, notification éventuelle à

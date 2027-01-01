@@ -10,8 +10,8 @@
 *.woff2 binary
 
 # Version partagée (git archive) : sans les fichiers de déploiement internes (adresses et scripts propres
-# à la Ville). Les habillages Outlook et Sophos sont inclus mais restent en « neutre » par défaut
-# (config.example.json) : voir docs/GUIDE.md § 5.5 pour les droits des marques reproduites.
+# à la Ville). Les habillages Outlook et Sophos sont inclus et actifs par défaut (config.example.json) :
+# voir docs/GUIDE.md § 5.5 pour les droits des marques reproduites.
 /outils/publier-github.sh export-ignore
 /DEPLOIEMENT.md export-ignore
 /pulldocker.bat export-ignore

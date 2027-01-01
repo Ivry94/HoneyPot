@@ -63,9 +63,9 @@
   },
 
   "portals": {
-    "mail": { "theme": "neutre", "title": "Messagerie", "host": "messagerie.example.org" },
+    "mail": { "theme": "outlook", "title": "Messagerie", "host": "messagerie.example.org" },
     "remoteHosts": ["acces.example.org"],
-    "vpn": { "enabled": true, "theme": "neutre", "title": "Accès distant", "host": "0.0.0.0", "port": 10443 }
+    "vpn": { "enabled": true, "theme": "sophos", "title": "Accès distant", "host": "0.0.0.0", "port": 10443 }
   },
 
   "branding": {

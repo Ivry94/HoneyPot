@@ -103,7 +103,7 @@ test('X-Forwarded-For : la valeur falsifiée n\'est pas retenue', async (t) => {
 });
 
 test('habillage neutre : aucune marque, erreur affichée après saisie, sur les trois leurres', async (t) => {
-  const h = await honeypot(t);
+  const h = await honeypot(t, (c) => { c.portals.mail.theme = 'neutre'; c.portals.vpn.theme = 'neutre'; });
   for (const u of [h.url + '/', h.vpn + '/', h.url + '/acces-distant/']) {
     const r = await fetch(u); const page = await r.text();
     assert.ok(page.includes('Mon organisation'), u);
