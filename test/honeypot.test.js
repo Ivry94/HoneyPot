@@ -118,7 +118,7 @@ test('habillage neutre : aucune marque, erreur affichée après saisie, sur les 
   assert.equal((await h.tentatives())[0].portal, 'vpn-ssl');
 });
 
-test('habillages existants : inchangés sans réglage « theme »', { skip: !fs.existsSync(new URL('../views/portal-vpn.html', import.meta.url)) }, async (t) => {
+test('habillages existants : inchangés sans réglage « theme »', { skip: !fs.existsSync(new URL('../views/habillages/vpn/sophos/portail.html', import.meta.url)) }, async (t) => {
   const h = await honeypot(t, (c) => { delete c.portals.mail; delete c.portals.vpn.theme; });
   const r = await fetch(h.url + '/');
   assert.equal(r.headers.get('server'), 'Microsoft-IIS/10.0');

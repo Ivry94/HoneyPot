@@ -1,0 +1,6 @@
+{
+  "nom": "Zimbra Collaboration (webmail on-premise)",
+  "urlModele": "https://zimbra.example.org/",
+  "entetes": { "Server": "nginx" },
+  "sonde": "OK"
+}

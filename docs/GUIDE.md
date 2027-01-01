@@ -341,6 +341,23 @@ production, renseignez-le, en listant **tous** les relais traversés.
 Vous pouvez adapter `views/portal-neutre.html`. Imiter la page d'un éditeur demande **son accord** :
 logos, polices et pages sont protégés.
 
+#### Ajouter un habillage
+
+Un habillage est un dossier sous `views/habillages/<type>/<id>/` — `type` vaut `mail` ou `vpn`, `id` en
+minuscules (`a-z0-9-`). Il contient :
+
+| Fichier | Rôle |
+|---|---|
+| `manifeste.json` | `nom`, `urlModele` (URL du vrai service, montrée en console), et pour `mail` : `entetes` (ex. `Server`) et `sonde` renvoyés aux scanners |
+| `reason0.html`, `reason2.html` (mail) | formulaire vierge, puis « identifiants refusés ». Le formulaire poste vers `/owa/auth.owa` avec les champs `username` et `password` |
+| `portail.html` (vpn) | page de connexion ; `{{errorAttr}}` marque où afficher l'erreur |
+| `apercu.png` ou `apercu.jpg` (facultatif) | vignette montrée en paramétrage |
+
+**Aucune modification de code.** Déposez le dossier, poussez-le dans Git, puis mettez à jour le honeypot
+(la mise à jour redémarre le serveur, qui relit `views/habillages/`). L'habillage apparaît alors dans
+Paramètres → Portails, avec son aperçu, et se choisit d'un clic. Les habillages livrés sont `mail/outlook`,
+`mail/zimbra` et `vpn/sophos`.
+
 ### Politique de mot de passe
 
 Reprenez ici les règles de votre annuaire. Chaque saisie leur est comparée :
@@ -385,7 +402,7 @@ Une requête DNS est toujours faite sur le domaine de l'adresse saisie.
 | `mail.host`, `port`, `user`, `pass` | serveur SMTP |
 | `mail.secure` | `starttls` (587), `ssl` (465) ou `none` |
 | `mail.rejectUnauthorized` | `true` : vérifier le certificat du serveur. À garder |
-| `mail.senderEmail`, `senderName`, `to` | expéditeur et destinataires |
+| `mail.senderEmail`, `senderName` | expéditeur. Les destinataires sont les comptes console qui ont coché « Alertes par courriel » (Comptes) : pas de liste séparée |
 | `mail.alertMinRisk` | score à partir duquel une alerte part |
 | `mail.throttleMinutes` | délai minimal entre deux alertes sur une même cible |
 

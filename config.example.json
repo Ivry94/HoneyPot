@@ -63,7 +63,6 @@
     "brevoApiKey": "",
     "senderEmail": "honeypot@example.org",
     "senderName": "Honeypot",
-    "to": ["securite@example.org"],
     "alertMinRisk": 70,
     "throttleMinutes": 15,
     "weekly": false

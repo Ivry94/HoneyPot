@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Les habillages de leurre s’ajoutent par simple dossier poussé dans Git (aucune modification de code)",
+      "URL modèle et aperçu par habillage, visibles en paramétrage",
+      "Nouvel habillage : Zimbra Collaboration (webmail interne)"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.8.1",
     "date": "2027-01-01",
     "nouveautes": [],

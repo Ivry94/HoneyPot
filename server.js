@@ -35,6 +35,7 @@ import { adSante } from './lib/adcheck.js';
 import { adresseClient, creerListe } from './lib/clientip.js';
 import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
+import { chargerHabillages, listerHabillages } from './lib/habillages.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -83,37 +84,45 @@ const neutralTpl = tpl('portal-neutre.html');
 
 // Habillage de chaque leurre, relu À CHAQUE REQUÊTE pour être pilotable depuis la console (volet
 // « Portails ») sans redémarrage : la valeur vit dans cfg.portals.*.theme, que les réglages surchargent.
-// Un habillage de produit n'est possible que si ses pages sont présentes dans views/ (sinon : neutre).
+// Chaque habillage est un dossier sous views/habillages/<type>/<id>/ (voir lib/habillages.js) :
+// en ajouter un ne demande aucune modification de code, juste de le déposer puis le pousser dans Git.
 const portails = cfg.portals;
-const vue = (n) => path.join(__dirname, 'views', n);
-const MAIL_SKIN = fs.existsSync(vue('login.real.reason0.html')) && fs.existsSync(vue('login.real.reason2.html'));
-const VPN_SKIN = fs.existsSync(vue('portal-vpn.html'));
-const themeMail = () => (MAIL_SKIN && (portails.mail && portails.mail.theme) !== 'neutre' ? 'outlook' : 'neutre');
-const themeVpn = () => (VPN_SKIN && (portails.vpn && portails.vpn.theme) !== 'neutre' ? 'sophos' : 'neutre');
-const vpnTpl = VPN_SKIN ? tpl('portal-vpn.html') : null;
+const HAB = chargerHabillages(path.join(__dirname, 'views'));
+const IDS_MAIL = Object.keys(HAB.mail), IDS_VPN = Object.keys(HAB.vpn);
+const MAIL_PAR_DEFAUT = IDS_MAIL.includes('outlook') ? 'outlook' : IDS_MAIL[0];
+const VPN_PAR_DEFAUT = IDS_VPN.includes('sophos') ? 'sophos' : IDS_VPN[0];
+settings.brancherHabillages(HAB);
+const themeMail = () => {
+  const id = (portails.mail && portails.mail.theme) || MAIL_PAR_DEFAUT;
+  return id !== 'neutre' && HAB.mail[id] ? id : 'neutre';
+};
+const themeVpn = () => {
+  const id = (portails.vpn && portails.vpn.theme) || VPN_PAR_DEFAUT;
+  return id !== 'neutre' && HAB.vpn[id] ? id : 'neutre';
+};
 // Domaines de l'organisation, relus à chaque usage car réglables depuis la console. Le premier est le principal.
 const domaines = () => { const l = listeDomaines(cfg.branding.orgDomain); return l.length ? l : ['example.org']; };
 const estInterne = (email) => !!email && domaines().some((d) => email.toLowerCase().endsWith('@' + d));
 // Nom d'hôte affiché par le leurre de messagerie quand la requête n'en porte pas.
 const MAIL_HOST = (portails.mail && portails.mail.host) || ('owa.' + domaines()[0]);
 
-// Habillage Outlook : copie de la vraie page. reason0 = formulaire vierge ; reason2 = « identifiants
-// incorrects ». Chargée si présente, servie seulement quand le thème est « outlook ». Sur mobile, on active
-// la classe « tnarrow » (téléphone) ou « twide » (tablette), ce que le vrai service fait selon le User-Agent.
-const pageReelle = (n) => (MAIL_SKIN
-  ? fs.readFileSync(vue(n), 'utf8').replace(/(name="destination" value=")[^"]*"/, (_, d) => `${d}https://${esc(MAIL_HOST)}/owa/"`)
-  : '');
-const loginReal0 = pageReelle('login.real.reason0.html');
-const loginReal2 = pageReelle('login.real.reason2.html');
+// reason0 = formulaire vierge ; reason2 = « identifiants incorrects ». Sur mobile, on active la classe
+// « tnarrow » (téléphone) ou « twide » (tablette), ce que le vrai service (Outlook) fait selon le User-Agent ;
+// un habillage qui ne porte pas ces marques n'est simplement pas modifié (remplacement sans effet).
+const pageHabillage = (dossier, n) => fs.readFileSync(path.join(dossier, n), 'utf8')
+  .replace(/(name="destination" value=")[^"]*"/, (_, d) => `${d}https://${esc(MAIL_HOST)}/owa/"`);
 function toDeviceClass(html, cls) {
   return html
     .replace('<div id="mainLogonDiv" class="mouse">', `<div id="mainLogonDiv" class="${cls}">`)
     .replace("var mainLogonDivClassName = 'mouse';", `var mainLogonDivClassName = '${cls}';`);
 }
-const loginVariants = {
-  '0': { mouse: loginReal0, tnarrow: toDeviceClass(loginReal0, 'tnarrow'), twide: toDeviceClass(loginReal0, 'twide') },
-  '2': { mouse: loginReal2, tnarrow: toDeviceClass(loginReal2, 'tnarrow'), twide: toDeviceClass(loginReal2, 'twide') },
-};
+const variantes = (html) => ({ mouse: html, tnarrow: toDeviceClass(html, 'tnarrow'), twide: toDeviceClass(html, 'twide') });
+// Un jeu de variantes par habillage de messagerie découvert, construit une fois au démarrage.
+const loginVariantsParTheme = Object.fromEntries(IDS_MAIL.map((id) => [id, {
+  '0': variantes(pageHabillage(HAB.mail[id].dossier, 'reason0.html')),
+  '2': variantes(pageHabillage(HAB.mail[id].dossier, 'reason2.html')),
+}]));
+const vpnTplParTheme = Object.fromEntries(IDS_VPN.map((id) => [id, fs.readFileSync(path.join(HAB.vpn[id].dossier, 'portail.html'), 'utf8')]));
 // Classe de mise en page OWA selon le User-Agent (comme le vrai service).
 function owaDeviceClass(ua) {
   ua = ua || '';
@@ -155,7 +164,7 @@ const NOUVEAUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'nouveautes.j
 const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), VERSION);
 // --- Résumé hebdomadaire et état des leurres ---------------------------------
 const urgent = (a) => a.adValid === true || !!a.canary || a.risk.score >= 70;
-const destinataires = () => [...new Set([...((cfg.mail && cfg.mail.to) || []), ...users.notifyRecipients()])];
+const destinataires = () => users.notifyRecipients();
 let dernierEnvoi = null; // { le, ok, detail } : dernier courriel tenté depuis le démarrage
 async function envoyerResume() {
   const to = destinataires();
@@ -319,7 +328,7 @@ const clientIp = (req) => adresseClient(req.socket.remoteAddress, req.headers['x
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
-    ...(themeMail() === 'outlook' ? { 'Server': 'Microsoft-IIS/10.0', 'X-Powered-By': 'ASP.NET' } : { 'Server': 'nginx' }),
+    ...((HAB.mail[themeMail()] || {}).entetes || { 'Server': 'nginx' }),
     ...headers,
   });
   res.end(body);
@@ -531,7 +540,7 @@ async function maybeAlert(a) {
   if (now - (lastAlert.get(key) || 0) < (m.throttleMinutes || 15) * 60000) return;
   lastAlert.set(key, now);
   // Destinataires = liste fixe mail.to + comptes console « notifications activées ».
-  const to = [...new Set([...(m.to || []), ...users.notifyRecipients()])];
+  const to = users.notifyRecipients();
   try {
     await sendMail({ ...m, to }, { subject: a.canary
       ? `[Honeypot] PIÈGE DÉCLENCHÉ — identifiant canari rejoué depuis ${a.ip}`
@@ -613,7 +622,7 @@ async function handle(req, res) {
 
   // Healthcheck (comme le vrai OWA)
   if (p === '/owa/healthcheck.htm') {
-    return send(res, 200, themeMail() === 'outlook' ? '200 OK Microsoft Exchange' : 'OK', { 'Content-Type': 'text/html' });
+    return send(res, 200, (HAB.mail[themeMail()] || {}).sonde || 'OK', { 'Content-Type': 'text/html' });
   }
 
   // Racine → /owa/
@@ -658,7 +667,7 @@ function serveLogin(req, res, reason) {
   }
   // Copie exacte de la vraie page ; reason=2 affiche l'erreur d'identifiants native.
   // La classe de mise en page est choisie selon l'appareil (poste/tablette/téléphone).
-  const set = loginVariants[reason === '2' ? '2' : '0'];
+  const set = loginVariantsParTheme[themeMail()][reason === '2' ? '2' : '0'];
   const body = set[owaDeviceClass(req.headers['user-agent'])] || set.mouse;
   send(res, 200, body, {
     'Content-Type': 'text/html; charset=utf-8',
@@ -858,7 +867,7 @@ async function handleAdmin(req, res, p) {
   // Les secrets ne sont jamais renvoyés en clair (aperçu masqué uniquement).
   if (sub === '/api/settings' && req.method === 'GET') {
     if (!isAdmin) return forbid();
-    return send(res, 200, JSON.stringify({ settings: settings.view(), habillages: { outlook: MAIL_SKIN, sophos: VPN_SKIN } }), { ...json, 'Cache-Control': 'no-store' });
+    return send(res, 200, JSON.stringify({ settings: settings.view(), habillages: listerHabillages(HAB) }), { ...json, 'Cache-Control': 'no-store' });
   }
   if (sub === '/api/settings' && req.method === 'POST') {
     if (!isAdmin) return forbid();
@@ -895,6 +904,15 @@ async function handleAdmin(req, res, p) {
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
     }
+  }
+  // --- Aperçu d'un habillage (réservé à l'admin complet) ---
+  if (sub.startsWith('/api/habillages/apercu/')) {
+    if (!isAdmin) return forbid();
+    const [, , , , type, id] = sub.split('/');
+    const hab = (type === 'mail' || type === 'vpn') && HAB[type][id];
+    const f = hab && ['apercu.png', 'apercu.jpg'].map((n) => path.join(hab.dossier, n)).find((p) => fs.existsSync(p));
+    if (!f) return send(res, 404, '');
+    return send(res, 200, fs.readFileSync(f), { 'Content-Type': f.endsWith('.png') ? 'image/png' : 'image/jpeg', 'Cache-Control': 'private, max-age=3600' });
   }
   // --- Journal des accès et des modifications (réservé à l'admin complet, en lecture seule) ---
   if (sub === '/api/journal' && req.method === 'GET') {
@@ -1086,7 +1104,7 @@ function serveVpn(res, error) {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, no-store', 'Server': 'nginx',
     });
   }
-  send(res, 200, render(vpnTpl, { errorAttr: error ? 'style="display:block"' : '' }), {
+  send(res, 200, render(vpnTplParTheme[themeVpn()], { errorAttr: error ? 'style="display:block"' : '' }), {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-cache, no-store',
     'Server': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',

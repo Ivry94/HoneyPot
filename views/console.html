@@ -147,6 +147,13 @@ main{padding:20px 16px calc(96px + env(safe-area-inset-bottom));max-width:1120px
 .point{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--trait)}
 .point.ok{background:#2e9e5b}
 .point.panne{background:#d2452f}
+.habillages{display:flex;flex-wrap:wrap;gap:12px}
+.habillage{display:flex;flex-direction:column;width:168px;border:1px solid var(--trait);border-radius:8px;padding:8px;cursor:pointer;gap:2px}
+.habillage:has(input:checked){border-color:var(--accent,#2c86c9);box-shadow:0 0 0 1px var(--accent,#2c86c9)}
+.habillage input{align-self:flex-start;margin:0 0 4px}
+.habillage .nom{font-size:13px;font-weight:600}
+.habillage .modele{font-size:11.5px;word-break:break-all}
+.habillage .apercu{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:4px;background:var(--fond2,#f2f2f2);margin-top:4px}
 .kv{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 16px}
 .kv dt{color:var(--doux);font-size:13.5px;margin-top:10px}
 .kv dt:first-child{margin-top:0}
@@ -1233,8 +1240,8 @@ const CHAMPS = {
   orgName:{ l:'Nom de la ville ou de l’organisation', t:'texte', aide:'Affiché sur la page neutre, sur l’accès distant et dans cette console.' },
   depotUrl:{ l:'Lien vers le dépôt GitHub', t:'texte', url:true, ph:'https://github.com/Ivry94/HoneyPot', aide:'Sert aux liens Guide, Licence et Code source. Vide : le dépôt d’origine. Ne change pas la source des mises à jour.' },
   orgDomain:{ l:'Domaines de l’organisation', t:'texte', aide:'Un ou plusieurs, séparés par des virgules. Le premier complète un identifiant saisi sans domaine.', ph:'ville.example, ecoles.example', requis:true },
-  mailTheme:{ l:'Leurre de messagerie', t:'choix', choix:[['outlook', 'Outlook'], ['neutre', 'Page neutre']], habillage:'outlook' },
-  vpnTheme:{ l:'Leurre VPN', t:'choix', choix:[['sophos', 'Sophos'], ['neutre', 'Page neutre']], habillage:'sophos' },
+  mailTheme:{ l:'Leurre de messagerie', t:'choix', habillageType:'mail' },
+  vpnTheme:{ l:'Leurre VPN', t:'choix', habillageType:'vpn' },
   resumeHebdo:{ l:'Envoyer un résumé chaque lundi', t:'bool', aide:'Les sept derniers jours, sans aucun mot de passe, aux destinataires des alertes. L’envoi des courriels doit être activé sur le serveur.' },
   majAuto:{ l:'Installer automatiquement les nouvelles versions', t:'bool', aide:'Le serveur regarde chaque nuit s’il en existe une, puis l’installe. Les leurres sont coupés quelques instants ; en cas d’échec l’ancienne version est remise.' },
   capEnClair:{ l:'Conserver les mots de passe saisis en clair', t:'bool', aide:'Visibles en entier par les administrateurs, tronqués pour les autres. Désactiver efface aussitôt ceux déjà enregistrés.' },
@@ -1316,20 +1323,24 @@ function controle(id){
     return h('label', { class:'inter' }, i, h('span', {}, h('span', { class:'l', text:c.l }), c.aide ? h('span', { class:'aide', text:c.aide }) : null));
   }
   if (c.t === 'choix') {
-    const radios = c.choix.map(([v, n]) => [v, h('input', { type:'radio', name:nom, value:v }), n]);
-    const note = h('span', { class:'aide', style:'margin-top:6px' });
+    // Un « choix » d'habillage est construit depuis ce que le serveur a découvert (dossiers sous views/habillages/),
+    // et non depuis une liste écrite ici : un habillage ajouté puis poussé dans Git apparaît sans changement de code.
+    const liste = c.habillageType ? [...(P.habillages[c.habillageType] || []), { id:'neutre', nom:'Page neutre' }]
+      : c.choix.map(([v, n]) => ({ id:v, nom:n }));
+    const radios = liste.map((t) => [t.id, h('input', { type:'radio', name:nom, value:t.id }), t]);
     P.ctl[id] = {
       lire:() => (radios.find((r) => r[1].checked) || radios[0])[0],
-      ecrire:(v) => {
-        for (const r of radios) r[1].checked = r[0] === v;
-        const absent = !P.habillages[c.habillage];
-        radios[0][1].disabled = absent;
-        note.textContent = absent ? 'L’habillage ' + c.choix[0][1] + ' n’est pas présent sur cette installation.' : '';
-      },
+      ecrire:(v) => { for (const r of radios) r[1].checked = r[0] === v; },
       el:radios[0][1],
     };
-    return h('fieldset', { class:'champ', style:'border:0;padding:0;margin:0 0 16px;min-width:0' }, h('legend', { class:'l', style:'padding:0;font-weight:600;margin-bottom:6px', text:c.l }),
-      h('div', { class:'choix' }, radios.map(([, i, n]) => h('label', {}, i, n))), note);
+    const carte = (t, i) => h('label', { class:'habillage' },
+      i, h('span', { class:'nom', text:t.nom }),
+      t.urlModele ? h('span', { class:'modele doux', text:t.urlModele }) : null,
+      t.id !== 'neutre' ? h('img', { class:'apercu', loading:'lazy', alt:'Aperçu : ' + t.nom,
+        src:BASE + '/api/habillages/apercu/' + c.habillageType + '/' + encodeURIComponent(t.id) }) : null);
+    return h('fieldset', { class:'champ', style:'border:0;padding:0;margin:0 0 20px;min-width:0' },
+      h('legend', { class:'l', style:'padding:0;font-weight:600;margin-bottom:6px', text:c.l }),
+      h('div', { class:'choix habillages' }, radios.map(([, i, t]) => carte(t, i))));
   }
   if (c.t === 'secret') {
     const i = h('input', { class:'saisie mono', type:'password', id:nom, autocomplete:'new-password', 'aria-describedby':nom + '-etat' });

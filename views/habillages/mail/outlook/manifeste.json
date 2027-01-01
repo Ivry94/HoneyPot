@@ -1,0 +1,6 @@
+{
+  "nom": "Outlook / Exchange (OWA, page historique)",
+  "urlModele": "https://outlook.office.com",
+  "entetes": { "Server": "Microsoft-IIS/10.0", "X-Powered-By": "ASP.NET" },
+  "sonde": "200 OK Microsoft Exchange"
+}

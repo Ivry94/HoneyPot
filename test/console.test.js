@@ -30,7 +30,8 @@ test('thèmes : changés depuis la console, sans redémarrage, et conservés', a
   assert.doesNotMatch(await (await fetch(h.vpn + '/remote/login')).text(), /Sophos/i);
   await regler(h, { mailTheme: 'inconnu' });
   const r = await (await h.admin('/api/settings')).json();
-  assert.equal(r.settings.mailTheme, 'neutre'); assert.deepEqual(r.habillages, { outlook: true, sophos: true });
+  assert.equal(r.settings.mailTheme, 'neutre');
+  assert.ok(r.habillages.mail.some((t) => t.id === 'outlook')); assert.ok(r.habillages.vpn.some((t) => t.id === 'sophos'));
   assert.equal(JSON.parse(fs.readFileSync(path.join(h.dir, 'settings.json'), 'utf8')).vpnTheme, 'neutre');
   await regler(h, { mailTheme: 'outlook' }); assert.match(await page(), /Outlook/);
 });

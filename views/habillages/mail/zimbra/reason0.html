@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Zimbra</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(160deg,#0a2f4e 0%,#114a73 55%,#1c6b96 100%);color:#222;display:flex;align-items:center;justify-content:center}
+.card{width:380px;max-width:92vw;background:#fff;border-radius:3px;box-shadow:0 2px 14px rgba(0,0,0,.28);padding:0 0 18px}
+.top{padding:26px 30px 18px;border-bottom:1px solid #eceff1}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{width:34px;height:34px;flex:none}
+.logo b{font-size:23px;color:#2a3744;letter-spacing:.2px;font-weight:700}
+.sub{font-size:12.5px;color:#7c8a93;margin:6px 0 0 44px}
+form{padding:20px 30px 0}
+.lbl{font-size:12.5px;color:#55636b;margin:14px 0 5px;display:block}
+input[type=text],input[type=password]{width:100%;padding:9px 10px;border:1px solid #cfd8dc;border-radius:3px;font-size:14px;color:#222}
+input[type=text]:focus,input[type=password]:focus{outline:2px solid #1c91c0;outline-offset:-1px;border-color:#1c91c0}
+.row{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:12.5px;color:#55636b}
+.btn{margin-top:20px;width:100%;padding:10px;border:0;border-radius:3px;background:#1c91c0;color:#fff;font-size:14.5px;font-weight:600;cursor:pointer}
+.btn:hover{background:#15759c}
+.err{display:none;background:#fdecec;border:1px solid #f0b4b4;color:#8a1c1c;padding:8px 10px;border-radius:3px;font-size:12.5px;margin:16px 30px 0}
+.foot{margin:18px 30px 0;font-size:11px;color:#9aa7ae;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top">
+    <div class="logo">
+      <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="24" cy="24" r="23" stroke="#1c91c0" stroke-width="2.4"/><path d="M14 30c5-12 15-12 20 0" stroke="#1c91c0" stroke-width="2.4" stroke-linecap="round"/><circle cx="17.5" cy="20" r="2.2" fill="#1c91c0"/><circle cx="30.5" cy="20" r="2.2" fill="#1c91c0"/></svg>
+      <b>Zimbra</b>
+    </div>
+    <div class="sub">Collaboration Suite — Messagerie et agenda</div>
+  </div>
+  <div class="err" role="alert" >Nom d’utilisateur ou mot de passe incorrect. Veuillez réessayer.</div>
+  <form action="/owa/auth.owa" method="POST" id="f" autocomplete="off">
+    <input type="hidden" name="destination" value="">
+    <label class="lbl" for="username">Nom d’utilisateur</label>
+    <input id="username" name="username" type="text" autocapitalize="none" spellcheck="false" required>
+    <label class="lbl" for="password">Mot de passe</label>
+    <input id="password" name="password" type="password" required>
+    <div class="row"><label><input type="checkbox" checked disabled style="vertical-align:middle"> Rester connecté</label></div>
+    <button class="btn" type="submit">Connexion</button>
+  </form>
+  <div class="foot"><span>Zimbra Collaboration 9</span><span>© 2024 Zimbra, Inc.</span></div>
+</div>
+</body>
+</html>
