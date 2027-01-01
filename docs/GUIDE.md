@@ -538,6 +538,13 @@ version trouvée est installée dans les minutes qui suivent, au plus une tentat
 doit avoir été posée (ci-dessus). Vous installez alors du code sans le relire : qui contrôle le dépôt d'origine
 contrôle le honeypot. Suivez votre propre copie, ou exigez des commits signés.
 
+**Synthèse.** Elle montre en tête si chaque leurre est en ligne, sa dernière capture, si le relais d'annuaire répond et
+si les courriels partent. « Marquer comme traitée », sur une tentative, est enregistré sur le serveur avec qui et quand.
+
+**Résumé hebdomadaire.** Paramètres, « Courriels » : chaque lundi à partir de 8 h (heure du serveur), les destinataires
+des alertes reçoivent les chiffres des sept derniers jours, sans aucun mot de passe. « Comptes » permet de l'envoyer
+tout de suite.
+
 **Mettre à jour à la main**
 
 ```bash

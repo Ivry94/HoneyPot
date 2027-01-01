@@ -65,7 +65,8 @@
     "senderName": "Honeypot",
     "to": ["securite@example.org"],
     "alertMinRisk": 70,
-    "throttleMinutes": 15
+    "throttleMinutes": 15,
+    "weekly": false
   },
 
   "adCheck": {

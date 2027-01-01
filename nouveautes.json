@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "État des leurres, de l'annuaire et des courriels en tête de la synthèse",
+      "Alertes traitées enregistrées sur le serveur, avec qui et quand",
+      "Résumé hebdomadaire par courriel",
+      "« À propos » en tête de la fenêtre des nouveautés, avec un lien en pied de page"
+    ],
+    "ameliorations": [],
+    "corrections": [
+      "La page ne se recharge plus en perdant des réglages non enregistrés quand le code de vérification expire"
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2027-01-01",
     "nouveautes": [

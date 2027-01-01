@@ -30,6 +30,8 @@ import { qrSvg } from './lib/qr.js';
 import { verifierPolitique } from './lib/politique.js';
 import { Canaries } from './lib/canary.js';
 import { MiseAJour, installerSiDisponible } from './lib/maj.js';
+import { construireResume, resumeDu } from './lib/resume.js';
+import { adSante } from './lib/adcheck.js';
 import { adresseClient, creerListe } from './lib/clientip.js';
 import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
@@ -151,6 +153,51 @@ const depot = () => (/^https:\/\//i.test(cfg.branding.repoUrl || '') ? cfg.brand
 const A_PROPOS = { licence: 'PolyForm Noncommercial 1.0.0', mention: 'Copyright Marc Chevalier', contact: 'marc@fbc.fr' };
 const NOUVEAUTES = JSON.parse(fs.readFileSync(path.join(__dirname, 'nouveautes.json'), 'utf8'));
 const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), VERSION);
+// --- Résumé hebdomadaire et état des leurres ---------------------------------
+const urgent = (a) => a.adValid === true || !!a.canary || a.risk.score >= 70;
+const destinataires = () => [...new Set([...((cfg.mail && cfg.mail.to) || []), ...users.notifyRecipients()])];
+let dernierEnvoi = null; // { le, ok, detail } : dernier courriel tenté depuis le démarrage
+async function envoyerResume() {
+  const to = destinataires();
+  const msg = construireResume(withRisk(store.all()), { org: cfg.branding.orgName, estInterne, urgent });
+  try {
+    await sendMail({ ...cfg.mail, to }, msg);
+    dernierEnvoi = { le: new Date().toISOString(), ok: true };
+    fs.writeFileSync(path.join(DATA_DIR, 'resume.json'), JSON.stringify({ le: Date.now() }), { mode: 0o600 });
+    return to;
+  } catch (e) {
+    dernierEnvoi = { le: new Date().toISOString(), ok: false, detail: e.message };
+    throw e;
+  }
+}
+setInterval(() => {
+  if (!resumeDu(!!(cfg.mail?.enabled && cfg.mail.weekly), path.join(DATA_DIR, 'resume.json'))) return;
+  envoyerResume().then((to) => journal.noter({ qui: 'automatique', action: 'résumé hebdomadaire', detail: to.length + ' destinataire(s)' }))
+    .catch((e) => console.error('[mail] résumé :', e.message));
+}, 30 * 60000).unref();
+
+let santeRelais = { a: 0, r: null };
+async function etatLeurres() {
+  const tout = store.all();
+  const leurre = (nom, enLigne, du) => {
+    const l = tout.filter(du);
+    return { nom, enLigne, derniere: l.length ? l[l.length - 1].ts : null, jour: l.filter((a) => Date.now() - Date.parse(a.ts) < 86400000).length };
+  };
+  const services = [];
+  if (cfg.adCheck && cfg.adCheck.enabled) {
+    if (Date.now() - santeRelais.a > 60000) santeRelais = { a: Date.now(), r: await adSante(cfg.adCheck) };
+    services.push({ nom: 'Vérification dans l’annuaire', etat: santeRelais.r.joint ? 'ok' : 'panne', detail: santeRelais.r.joint ? 'relais joint' : santeRelais.r.detail });
+  } else services.push({ nom: 'Vérification dans l’annuaire', etat: 'inactif', detail: 'désactivée' });
+  const n = destinataires().length;
+  services.push(!cfg.mail?.enabled ? { nom: 'Courriels d’alerte', etat: 'inactif', detail: 'désactivés' }
+    : dernierEnvoi && !dernierEnvoi.ok ? { nom: 'Courriels d’alerte', etat: 'panne', detail: 'dernier envoi refusé' }
+    : { nom: 'Courriels d’alerte', etat: n ? 'ok' : 'panne', detail: n + ' destinataire(s)' });
+  const leurres = [leurre('Messagerie', true, (a) => a.portal !== 'vpn-ssl' && a.portal !== 'acces-distant')];
+  if (vpnServeur) leurres.push(leurre('VPN SSL', vpnServeur.listening, (a) => a.portal === 'vpn-ssl'));
+  if (remoteHosts().length) leurres.push(leurre('Accès distant', true, (a) => a.portal === 'acces-distant'));
+  return { leurres, services };
+}
+
 // Mise à jour automatique : on regarde toutes les dix minutes ce que le contrôle du serveur a trouvé.
 setInterval(() => {
   try {
@@ -489,8 +536,10 @@ async function maybeAlert(a) {
     await sendMail({ ...m, to }, { subject: a.canary
       ? `[Honeypot] PIÈGE DÉCLENCHÉ — identifiant canari rejoué depuis ${a.ip}`
       : `[Honeypot ${NOM_PORTAIL[a.portal] || 'Messagerie'}] Tentative à risque ${risk.score}/100 — ${a.email || a.ip}`, html: alertHtml(a, risk) });
+    dernierEnvoi = { le: new Date().toISOString(), ok: true };
     console.log(`[mail] alerte envoyée (${key}, risque ${risk.score}, ${to.length} destinataire(s))`);
   } catch (e) {
+    dernierEnvoi = { le: new Date().toISOString(), ok: false, detail: e.message };
     console.error('[mail] échec envoi :', e.message);
   }
 }
@@ -802,7 +851,7 @@ async function handleAdmin(req, res, p) {
 
   // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---
   if (sub === '/api/exec') {
-    return send(res, 200, JSON.stringify(execStats(isAdmin)), { ...json, 'Cache-Control': 'no-store' });
+    return send(res, 200, JSON.stringify({ ...execStats(isAdmin), etat: await etatLeurres() }), { ...json, 'Cache-Control': 'no-store' });
   }
 
   // --- Clés & intégrations (réservé à l'admin complet) ---
@@ -820,6 +869,29 @@ async function handleAdmin(req, res, p) {
       const view = settings.update(d, (c) => noter('réglages modifiés', c.join(' ; ')));
       appliquerCapture();
       return send(res, 200, JSON.stringify({ ok: true, settings: view }), json);
+    } catch (e) {
+      return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
+    }
+  }
+  // --- Alertes traitées : gardé sur le serveur, avec qui et quand (réservé à l'admin complet) ---
+  if (sub === '/api/attempts/traiter' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    let d = {};
+    try { d = JSON.parse(await readBody(req)) || {}; } catch { /* refusé plus bas */ }
+    if (!Array.isArray(d.ids) || !d.ids.length || d.ids.length > 500) return send(res, 400, JSON.stringify({ ok: false, error: 'liste attendue' }), json);
+    const voulus = new Set(d.ids);
+    const traite = d.traite === false ? null : { par: auth.user, le: new Date().toISOString() };
+    const ids = store.all().filter((a) => voulus.has(a.id)).map((a) => a.id);
+    for (const id of ids) store.update(id, { traite });
+    if (ids.length) noter(traite ? 'alerte traitée' : 'alerte rouverte', ids.length > 5 ? ids.length + ' alertes' : ids.join(', '));
+    return send(res, 200, JSON.stringify({ ok: true, n: ids.length, traite }), json);
+  }
+  if (sub === '/api/resume' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    try {
+      const to = await envoyerResume();
+      noter('résumé envoyé', to.length + ' destinataire(s)');
+      return send(res, 200, JSON.stringify({ ok: true, to: to.join(', ') }), json);
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
     }
@@ -1078,8 +1150,9 @@ if (ADMIN_PORT) {
 // Second leurre « VPN SSL » : SON PROPRE port (pas de routage par Host), publié séparément
 // par le pare-feu/reverse-proxy, plus crédible qu'une simple page web.
 const vpnCfg = portails.vpn || {};
+let vpnServeur = null;
 if (vpnCfg.enabled !== false && vpnCfg.port) {
-  creerServeur((req, res) => {
+  vpnServeur = creerServeur((req, res) => {
     handleVpn(req, res).catch((e) => { console.error('vpn handler error', e); try { send(res, 500, ''); } catch { /* */ } });
   }).listen(vpnCfg.port, vpnCfg.host || cfg.host, () => {
     console.log(`Leurre VPN (habillage ${themeVpn()}) à l'écoute sur http://${vpnCfg.host || cfg.host}:${vpnCfg.port}`);
