@@ -107,3 +107,24 @@ test('version : affichable, et ses nouveautés sont écrites', async (t) => {
   assert.equal(n.version, version); assert.equal(n.versions[0].version, version);
   assert.equal((await (await h.admin('/api/me')).json()).version, version);
 });
+
+test('capture : réglée depuis la console, appliquée aussitôt et conservée au redémarrage', async (t) => {
+  const h = await honeypot(t);
+  assert.equal((await regler(h, { capMax: 1 })).status, 400);
+  await regler(h, { capEnClair: true, capParIp: 2 });
+  for (let i = 0; i < 4; i++) await h.saisir('jdupont', 'Secret-a-garder-1');
+  let l = await h.tentatives();
+  assert.equal(l.length, 2, 'plafond par adresse appliqué');
+  assert.equal(l[0].password, 'Secret-a-garder-1');
+  await regler(h, { capEnClair: false });
+  l = await h.tentatives();
+  assert.equal(l[0].password, null); assert.doesNotMatch(h.fichier(), /Secret-a-garder/);
+});
+
+test('capture : le réglage de la console prime sur config.json dès le démarrage', async (t) => {
+  const h = await honeypot(t, () => {}, (dir) => {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ capEnClair: true }));
+    fs.writeFileSync(path.join(dir, 'attempts.jsonl'), JSON.stringify({ id: 'a', ts: new Date().toISOString(), username: 'x', password: 'Garde-moi-1', passwordLen: 11 }) + '\n');
+  });
+  assert.equal((await h.tentatives())[0].password, 'Garde-moi-1');
+});

@@ -50,13 +50,16 @@ cfg.enrichment = cfg.enrichment || {};
 cfg.branding = cfg.branding || {};
 cfg.portals = cfg.portals || {};
 const DATA_DIR = process.env.HONEYPOT_DATA || path.join(__dirname, 'data');
+// Réglages de la console : ils surchargent config.json et s'appliquent à chaud. Lus avant le stockage, qui efface
+// au démarrage les mots de passe qu'on ne doit plus conserver.
+const settings = new Settings(DATA_DIR, cfg);
 // Le mot de passe saisi n'est écrit en clair que si la configuration le demande explicitement.
-const EN_CLAIR = cfg.capture.storePlaintextPassword === true;
+const enClair = () => cfg.capture.storePlaintextPassword === true;
 const store = new Store(DATA_DIR, {
   maxAttempts: cfg.capture.maxAttempts,
   retentionDays: cfg.capture.retentionDays,
   passwordRetentionDays: cfg.capture.passwordRetentionDays,
-  keepPlaintext: EN_CLAIR,
+  keepPlaintext: enClair(),
 });
 setInterval(() => {
   const p = store.purge();
@@ -67,9 +70,6 @@ const mfa = new Mfa(DATA_DIR);
 // Double authentification des administrateurs, active sauf « admin.mfa: false ».
 const MFA = !(cfg.admin && cfg.admin.mfa === false);
 const journal = new Journal(DATA_DIR, { jours: Number(cfg.admin && cfg.admin.journalDays) || 365 });
-// Paramètres d'intégration pilotables depuis la console (clés externes + relais AD).
-// Surcharge et applique à chaud, par-dessus config.json, les valeurs de data/settings.json.
-const settings = new Settings(DATA_DIR, cfg);
 
 const tpl = (name) => fs.readFileSync(path.join(__dirname, 'views', name), 'utf8');
 const consoleTpl = tpl('console.html'); // une seule page : synthèse, tentatives, réglages…
@@ -240,7 +240,19 @@ function execStats(voirMotsDePasse) {
 
 // --- Utilitaires ------------------------------------------------------------
 // Relais de confiance : X-Forwarded-For n'est cru que s'il vient d'eux (voir lib/clientip.js).
-const RELAIS = creerListe(cfg.capture.trustedProxy);
+let RELAIS = creerListe(cfg.capture.trustedProxy);
+// Reporte les réglages de capture sur ce qui les a lus au démarrage, et applique aussitôt les durées.
+function appliquerCapture() {
+  const c = cfg.capture;
+  store.keepPlaintext = enClair();
+  store.retentionDays = Number(c.retentionDays) || 0;
+  store.passwordRetentionDays = Number(c.passwordRetentionDays) || 0;
+  store.maxAttempts = Math.max(Number(c.maxAttempts) || 20000, store.all().length);
+  DEBIT_IP.max = Number(c.maxPerIpPerMinute) || 30;
+  DEBIT_TOTAL.max = Number(c.maxPerMinute) || 300;
+  RELAIS = creerListe(c.trustedProxy);
+  store.purge();
+}
 const clientIp = (req) => adresseClient(req.socket.remoteAddress, req.headers['x-forwarded-for'], RELAIS);
 
 function send(res, status, body, headers = {}) {
@@ -634,7 +646,7 @@ async function handleLogin(req, res, portal = 'owa', preParsed = null) {
     xff: coupe(req.headers['x-forwarded-for'] || null, 512),
     ua: coupe(req.headers['user-agent'] || null, 512),
     username: coupe(form.username || form.userName || '', 256),
-    password: EN_CLAIR ? password : null,
+    password: enClair() ? password : null,
     passwordLen: saisi.length,
     passwordHash: saisi ? empreinte(saisi).slice(0, 8) : null,
     passwordStrong: estRealiste(password),
@@ -791,6 +803,7 @@ async function handleAdmin(req, res, p) {
     try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
     try {
       const view = settings.update(d, (c) => noter('réglages modifiés', c.join(' ; ')));
+      appliquerCapture();
       return send(res, 200, JSON.stringify({ ok: true, settings: view }), json);
     } catch (e) {
       return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
@@ -1034,7 +1047,7 @@ const proto = TLS ? 'https' : 'http';
 creerServeur(onReq, TLS).listen(cfg.port, cfg.host, () => {
   console.log(`Leurre messagerie (habillage ${themeMail()}) à l'écoute sur ${proto}://${cfg.host}:${cfg.port}`);
   if (!ADMIN_PORT) console.log(`Console  : ${proto}://${cfg.host}:${cfg.port}${adminPath}  (user: ${cfg.admin.user})`);
-  console.log(`Capture  : plaintext=${EN_CLAIR}  |  conservation=${store.retentionDays || 'illimitée'} j  |  HIBP-pwd=${!!cfg.enrichment.pwnedPasswords}  geoip=${!!cfg.enrichment.geoip}  hibp-breaches=${!!cfg.enrichment.hibpBreaches}`);
+  console.log(`Capture  : plaintext=${enClair()}  |  conservation=${store.retentionDays || 'illimitée'} j  |  HIBP-pwd=${!!cfg.enrichment.pwnedPasswords}  geoip=${!!cfg.enrichment.geoip}  hibp-breaches=${!!cfg.enrichment.hibpBreaches}`);
 });
 
 if (ADMIN_PORT) {
@@ -1061,7 +1074,7 @@ if (vpnCfg.enabled !== false && vpnCfg.port) {
 // Réglages à risque : signalés à chaque démarrage, sans rien changer d'office.
 const avertir = (cond, texte) => { if (cond) console.warn('[sécurité] ' + texte); };
 avertir(!BOOTSTRAP_OK, 'admin.password est vide ou vaut celui du modèle : ce compte ne peut pas ouvrir la console.');
-avertir(EN_CLAIR, 'capture.storePlaintextPassword=true : les mots de passe saisis sont conservés en clair.');
+avertir(enClair(), 'capture.storePlaintextPassword=true : les mots de passe saisis sont conservés en clair.');
 avertir(!store.retentionDays, 'capture.retentionDays absent : les captures ne sont jamais purgées.');
 avertir(RELAIS.vide, 'capture.trustedProxy vide : X-Forwarded-For n\'est lu que depuis une adresse privée.');
 avertir(RELAIS.tous, 'capture.trustedProxy="*" : l\'adresse source peut être falsifiée par le visiteur.');

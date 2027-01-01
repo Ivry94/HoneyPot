@@ -58,7 +58,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* Cadre : barre du haut et onglets du bas au téléphone, colonne à gauche sur grand écran */
 .entete{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;background:var(--surface);border-bottom:1px solid var(--trait)}
 .marque{min-width:0;flex:1;line-height:1.25}
-.marque b{display:block;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marque b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:650}
 .marque span{display:block;font-size:12px;color:var(--doux)}
 .outils{display:flex;align-items:center;gap:4px}
 .moi{display:none}
@@ -84,7 +84,7 @@ main{padding:20px 16px calc(96px + env(safe-area-inset-bottom));max-width:1120px
   .cadre{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--trait);padding:20px 12px 12px}
   .entete{display:contents}
   .marque{flex:none;order:1;padding:0 8px 20px}
-  .marque b{white-space:normal;font-size:16px}
+  .marque b{font-size:16px;-webkit-line-clamp:4}
   .nav{order:2;position:static;flex-direction:column;border:0;gap:2px;padding:0}
   .nav a,.nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:40px;padding:0 10px;border-radius:8px;font-size:14px}
   .nav a:hover{background:var(--creux);color:var(--encre)}
@@ -1184,6 +1184,13 @@ const CHAMPS = {
   orgDomain:{ l:'Domaines de l’organisation', t:'texte', aide:'Un ou plusieurs, séparés par des virgules. Le premier complète un identifiant saisi sans domaine.', ph:'ville.example, ecoles.example', requis:true },
   mailTheme:{ l:'Leurre de messagerie', t:'choix', choix:[['outlook', 'Outlook'], ['neutre', 'Page neutre']], habillage:'outlook' },
   vpnTheme:{ l:'Leurre VPN', t:'choix', choix:[['sophos', 'Sophos'], ['neutre', 'Page neutre']], habillage:'sophos' },
+  capEnClair:{ l:'Conserver les mots de passe saisis en clair', t:'bool', aide:'Visibles en entier par les administrateurs, tronqués pour les autres. Désactiver efface aussitôt ceux déjà enregistrés.' },
+  capDureeMdp:{ l:'Effacer les mots de passe après (jours)', t:'nombre', min:0, max:3650, aide:'0 : jamais.' },
+  capDuree:{ l:'Effacer les tentatives après (jours)', t:'nombre', min:0, max:3650, aide:'0 : jamais.' },
+  capMax:{ l:'Nombre de tentatives gardées', t:'nombre', min:100, max:100000, aide:'Au-delà, les plus anciennes partent d’abord.' },
+  capParIp:{ l:'Saisies enregistrées par minute et par adresse', t:'nombre', min:1, max:10000 },
+  capParMinute:{ l:'Saisies enregistrées par minute au total', t:'nombre', min:1, max:100000 },
+  capRelais:{ l:'Adresses des reverse-proxy de confiance', t:'texte', aide:'Leur en-tête X-Forwarded-For donne l’adresse du visiteur. Séparées par des virgules.', ph:'10.0.0.10, 10.0.1.0/24' },
   mdpControle:{ l:'Comparer chaque saisie à la politique', t:'bool' },
   mdpLongueur:{ l:'Longueur minimale', t:'nombre', min:1, max:128, aide:'De 1 à 128 caractères.' },
   mdpCategories:{ l:'Types de caractères exigés', t:'nombre', min:1, max:4, aide:'De 1 à 4, parmi minuscules, majuscules, chiffres et autres.' },
@@ -1222,6 +1229,8 @@ const SECTIONS = [
   { id:'organisation', titre:'Organisation', corps:['orgName', 'orgDomain'] },
   { id:'portails', titre:'Portails', intro:'L’apparence de chaque leurre change dès l’enregistrement.',
     corps:['mailTheme', 'vpnTheme', { avis:'Un habillage de produit reprend la marque et l’apparence de son éditeur, qui lui appartiennent. Vérifiez vos droits avant de l’exposer : voir le guide, chapitre « Cadre légal ». La page neutre ne porte aucune marque.' }] },
+  { id:'capture', titre:'Capture et conservation',
+    corps:[{ risque:['capEnClair', 'capDureeMdp'] }, 'capDuree', 'capMax', { duo:['capParIp', 'capParMinute'] }, 'capRelais'] },
   { id:'politique', titre:'Politique de mot de passe', intro:'Indiquez les règles de vos vrais comptes. Un mot de passe saisi qui les respecte mérite plus d’attention ; un autre ne peut pas être celui d’un compte à jour. Seules les nouvelles saisies sont comparées.',
     corps:['mdpControle', { duo:['mdpLongueur', 'mdpCategories'] }, 'mdpIdentifiant', 'mdpInterdits'] },
   { id:'annuaire', titre:'Vérification dans l’annuaire', intro:'Le leurre fonctionne seul en DMZ, sans cette liaison : les mots de passe saisis ne sont alors pas vérifiés. Pour la brancher : l’API de vérification (le relais) est sur le réseau interne, il faut ouvrir une règle de pare-feu de la DMZ vers elle. La clé de l’API d’annuaire reste sur le relais et ne se saisit jamais ici.',
@@ -1350,6 +1359,9 @@ async function enregistrer(){
     if (c.t === 'nombre' && !(Number.isInteger(patch[id]) && patch[id] >= c.min && patch[id] <= c.max)) return refuser(id, 'Indiquez un nombre entier de ' + c.min + ' à ' + c.max + '.');
     if (c.requis && !patch[id]) return refuser(id, 'Ce champ est nécessaire.');
   }
+  const raccourci = (id) => id in patch && patch[id] > 0 && !(P.serveur[id] > 0 && patch[id] >= P.serveur[id]);
+  if ((patch.capEnClair === false || raccourci('capDureeMdp') || raccourci('capDuree'))
+    && !await confirmer({ titre:'Effacer des données enregistrées ?', texte:'Avec ce réglage, les mots de passe ou les tentatives déjà enregistrés qu’il ne permet plus de garder sont effacés aussitôt. C’est définitif.', action:'Enregistrer et effacer', danger:true })) return;
   if (patch.adAutoDisable === true && !await confirmer({ titre:'Activer la désactivation automatique ?',
     texte:'Dès qu’un mot de passe saisi sera valide dans l’annuaire, le compte réel sera désactivé sans intervention humaine. Vérifiez que vos comptes d’administration et d’essai figurent dans « Comptes jamais désactivés ».', action:'Activer', danger:true })) return;
   const b = $('btnEnreg'); b.disabled = true;

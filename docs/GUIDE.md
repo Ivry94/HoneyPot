@@ -310,14 +310,17 @@ exposée : copiez-le ailleurs s'il doit servir de preuve.
 
 ### Capture et conservation
 
+Ces réglages se changent dans la console (« Paramètres »), sans redémarrage. **Désactiver la conservation en clair ou
+raccourcir une durée efface aussitôt** ce qui ne doit plus être gardé.
+
 | Réglage | Rôle | Modèle |
 |---|---|---|
-| `capture.storePlaintextPassword` | conserver les mots de passe en clair. Revenir à `false` **efface au démarrage** ceux déjà enregistrés | `false` |
-| `capture.retentionDays` | effacer les tentatives après N jours ; 0 = jamais | 90 |
-| `capture.passwordRetentionDays` | effacer les mots de passe en clair après N jours ; 0 = jamais | 7 |
-| `capture.maxAttempts` | nombre maximal de tentatives gardées ; les plus anciennes partent d'abord | 20000 |
-| `capture.maxPerIpPerMinute`, `maxPerMinute` | au-delà, la page répond mais rien n'est enregistré | 30 et 300 |
-| `capture.trustedProxy` | relais dont on croit `X-Forwarded-For` : adresse, réseau `10.0.0.0/24` ou préfixe `10.0.0.`, séparés par des virgules | vide |
+| `capture.storePlaintextPassword` ◆ | conserver les mots de passe en clair. Revenir à `false` **efface au démarrage** ceux déjà enregistrés | `false` |
+| `capture.retentionDays` ◆ | effacer les tentatives après N jours ; 0 = jamais | 90 |
+| `capture.passwordRetentionDays` ◆ | effacer les mots de passe en clair après N jours ; 0 = jamais | 7 |
+| `capture.maxAttempts` ◆ | nombre maximal de tentatives gardées ; les plus anciennes partent d'abord | 20000 |
+| `capture.maxPerIpPerMinute`, `maxPerMinute` ◆ | au-delà, la page répond mais rien n'est enregistré | 30 et 300 |
+| `capture.trustedProxy` ◆ | relais dont on croit `X-Forwarded-For` : adresse, réseau `10.0.0.0/24` ou préfixe `10.0.0.`, séparés par des virgules | vide |
 
 Si `trustedProxy` est vide, l'en-tête n'est lu que lorsque la connexion vient d'une adresse privée. En
 production, renseignez-le, en listant **tous** les relais traversés.

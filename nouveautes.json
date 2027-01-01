@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.4.1",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Capture et conservation réglables depuis la console : mots de passe en clair, durées, plafonds, reverse-proxy de confiance"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.4.0",
     "date": "2027-01-01",
     "nouveautes": [
