@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.12.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Nouveau capteur interne (« mouchards de protocole ») à poser sur le LAN : faux services SSH/FTP/SMB/RDP… et écoute des diffusions de découverte Windows (LLMNR, NBT-NS, mDNS, SSDP)",
+      "Toute sonde reçue sur le réseau interne (scan, mouvement latéral, empoisonnement de noms) remonte au collecteur central, sans jamais transmettre de mot de passe"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.11.0",
     "date": "2027-01-01",
     "nouveautes": [
