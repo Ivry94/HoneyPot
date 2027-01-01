@@ -1,0 +1,50 @@
+# Capteur interne (« mouchards de protocole ») — À POSER SUR LE LAN, PAS EN DMZ.
+# Réutilise la même image que le honeypot (elle contient capteur.js) avec une autre commande.
+#
+# Déploiement :
+#   cp capteur.config.example.json capteur.config.json   # puis renseigner collecteur.url/token/instance
+#   docker compose -f docker-compose.capteur.yml up -d --build
+#
+# RÉSEAU HÔTE OBLIGATOIRE (network_mode: host) : sans lui, le conteneur ne reçoit pas les
+# diffusions LLMNR/NBT-NS/mDNS/SSDP (un réseau bridge NAT les bloque). Conséquence : les « ports »
+# ne se remappent pas, le capteur se lie directement aux interfaces de l'hôte.
+#
+# CONFLITS DE PORTS : en réseau hôte, les faux services se lient sur les VRAIS ports de la VM.
+# Si la VM a déjà un vrai SSH sur 22, le faux SSH ne pourra pas s'y lier (il sera ignoré, les autres
+# tiennent). Utilisez une VM dédiée et minimale (déplacez le SSH d'administration sur un autre port),
+# ou mappez les faux services sur des ports hauts dans capteur.config.json.
+services:
+  capteur:
+    build: { context: . }
+    command: ["node", "capteur.js"]
+    restart: always
+    # Indispensable pour recevoir les broadcasts/multicasts du segment.
+    network_mode: host
+    # root + la SEULE capacité de se lier aux ports < 1024 (22, 21, 137…). Rien d'autre.
+    user: root
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # Configuration (contient le jeton du collecteur) : fournie sur la VM, jamais dans l'image.
+      - ./capteur.config.json:/app/capteur.config.json:ro
+      # Journal local de preuve (survit à la reconstruction). Retirer si journalLocal:false.
+      - capteur-data:/app/data
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    # Santé : nécessite "healthPort" dans capteur.config.json (ex. 9100, lié à 127.0.0.1).
+    # Retirez ce bloc si vous laissez healthPort à 0.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(require('./capteur.config.json').healthPort||9100)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+volumes:
+  capteur-data:

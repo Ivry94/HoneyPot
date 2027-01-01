@@ -28,6 +28,25 @@ Le capteur n'ouvre **aucun nouveau port sur Internet** : il n'a de sens qu'à l'
    entrée à `false` pour la désactiver.
 4. Lancer : `node capteur.js` (ou `CAPTEUR_CONFIG=/chemin/capteur.config.json node capteur.js`).
 
+### En Docker (recommandé)
+
+Le capteur réutilise la même image que le honeypot. Sur la VM du LAN :
+
+```sh
+cp capteur.config.example.json capteur.config.json   # renseigner collecteur.url/token/instance
+docker compose -f docker-compose.capteur.yml up -d --build
+```
+
+Le compose impose `network_mode: host` (obligatoire pour recevoir les diffusions), tourne en
+`root` avec la seule capacité `NET_BIND_SERVICE` (pour se lier aux ports < 1024), système de
+fichiers en lecture seule, et un `healthcheck` sur `healthPort` (9100 par défaut, laissé à
+`127.0.0.1`). Le journal local est conservé dans le volume `capteur-data`.
+
+> **Conflits de ports** : en réseau hôte, les faux services se lient aux **vrais** ports de la VM.
+> Si un vrai SSH occupe déjà le 22, le faux SSH sera ignoré (les autres tiennent). Prévoir une VM
+> dédiée minimale (SSH d'administration déplacé sur un autre port), ou mapper les faux services sur
+> des ports hauts dans `capteur.config.json`.
+
 ### Réseau et privilèges
 
 - **Adresse** : le capteur doit tourner sur une machine/VM ayant **sa propre adresse sur le LAN**

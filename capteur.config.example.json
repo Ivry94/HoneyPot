@@ -32,5 +32,5 @@
   "journalLocal": "data/capteur.jsonl",
 
   "healthHost": "127.0.0.1",
-  "healthPort": 0
+  "healthPort": 9100
 }
