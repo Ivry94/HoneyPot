@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Accès distant — {{org}}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#e9edf2;font-family:"Segoe UI",Arial,sans-serif;color:#1f2a37}
+main{width:min(380px,92vw);background:#fff;border:1px solid #d5dbe3;border-top:4px solid #1d4e89;border-radius:6px;padding:28px}
+h1{font-size:20px;margin:0 0 2px}
+p{margin:0 0 20px;color:#5b6777;font-size:13px}
+label{display:block;font-size:13px;margin:12px 0 4px}
+input{width:100%;padding:9px 10px;border:1px solid #b9c2ce;border-radius:4px;font-size:15px}
+button{width:100%;margin-top:20px;padding:10px;border:0;border-radius:4px;background:#1d4e89;color:#fff;font-size:15px;cursor:pointer}
+.err{display:none;background:#fdecec;border:1px solid #f0b4b4;color:#8a1c1c;padding:8px 10px;border-radius:4px;font-size:13px;margin-bottom:8px}
+footer{margin-top:18px;font-size:11px;color:#8a94a3}
+</style>
+</head>
+<body>
+<main>
+  <h1>Accès distant</h1>
+  <p>{{org}} — connexion au réseau des services</p>
+  <div class="err" role="alert" {{errorAttr}}>Identifiant ou mot de passe incorrect.</div>
+  <form method="POST" action="/acces-distant/auth" autocomplete="off">
+    <label for="u">Identifiant réseau</label>
+    <input id="u" name="username" type="text" required autocapitalize="none" spellcheck="false">
+    <label for="p">Mot de passe</label>
+    <input id="p" name="password" type="password" required>
+    <button type="submit">Se connecter</button>
+  </form>
+  <footer>Accès réservé aux agents habilités. Les connexions sont journalisées.</footer>
+</main>
+</body>
+</html>

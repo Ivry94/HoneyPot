@@ -1,0 +1,36 @@
+{
+  "port": 8099,
+  "host": "0.0.0.0",
+
+  "apm": {
+    "url": "https://annuaire-api.exemple.lan",
+    "key": "REMPLACER_PAR_LA_CLE_DE_L_API",
+    "rejectUnauthorized": true,
+    "lookupPath": "/api/v1/ad/user?identifier=",
+    "authPath": "/api/v1/ad/authenticate"
+  },
+
+  "brokerToken": "REMPLACER_PAR_UN_SECRET_LONG_ALEATOIRE",
+  "allowFrom": ["192.0.2.10"],
+
+  "guards": {
+    "skipIfBadPwdCountGte": 3,
+    "maxAuthPerHour": 30,
+    "maxAuthPerAccountPerHour": 2,
+    "maxLookupPerMinute": 120,
+    "oncePerCredential": true
+  },
+
+  "disable": {
+    "enabled": false,
+    "dryRun": true,
+    "endpointPath": "/api/v1/ad/compte/activation",
+    "method": "POST",
+    "par": "Honeypot (compte compromis, mot de passe validé)",
+    "maxPerHour": 5,
+    "excludeAccounts": []
+  },
+
+  "https": { "enabled": false, "key": "", "cert": "" },
+  "logFile": "ad-broker.log"
+}

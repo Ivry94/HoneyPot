@@ -1,0 +1,22 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.jpg binary
+*.png binary
+*.ico binary
+*.ttf binary
+*.eot binary
+*.woff2 binary
+
+# Version partagée (git archive) : sans les habillages de produits tiers, dont les droits ne sont pas
+# à nous, ni les fichiers de déploiement internes. Sans eux, les leurres prennent la page neutre.
+/public export-ignore
+/views/login.real.reason0.html export-ignore
+/views/login.real.reason2.html export-ignore
+/views/portal-vpn.html export-ignore
+/outils/publier-github.sh export-ignore
+/DEPLOIEMENT.md export-ignore
+/pulldocker.bat export-ignore
+/pulldocker.ps1 export-ignore
+/pulldocker.ini.example export-ignore

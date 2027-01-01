@@ -1,0 +1,75 @@
+{
+  "port": 8080,
+  "host": "0.0.0.0",
+
+  "https": {
+    "enabled": false,
+    "key": "/app/certs/portail.key",
+    "cert": "/app/certs/portail.crt"
+  },
+
+  "admin": {
+    "path": "/_console-A-CHANGER",
+    "user": "admin",
+    "password": "CHANGE-MOI-vraiment",
+    "port": 9090,
+    "host": "0.0.0.0"
+  },
+
+  "capture": {
+    "storePlaintextPassword": false,
+    "retentionDays": 90,
+    "passwordRetentionDays": 7,
+    "maxAttempts": 20000,
+    "maxPerIpPerMinute": 30,
+    "maxPerMinute": 300,
+    "trustedProxy": ""
+  },
+
+  "enrichment": {
+    "pwnedPasswords": true,
+    "geoip": false,
+    "hibpBreaches": false,
+    "hibpApiKey": "",
+    "abuseipdb": false,
+    "abuseipdbKey": ""
+  },
+
+  "mail": {
+    "enabled": false,
+    "mode": "smtp",
+    "host": "",
+    "port": 587,
+    "secure": "starttls",
+    "rejectUnauthorized": true,
+    "user": "",
+    "pass": "",
+    "brevoApiKey": "",
+    "senderEmail": "honeypot@example.org",
+    "senderName": "Honeypot",
+    "to": ["securite@example.org"],
+    "alertMinRisk": 70,
+    "throttleMinutes": 15
+  },
+
+  "adCheck": {
+    "enabled": false,
+    "validate": false,
+    "brokerUrl": "https://relais.exemple.lan:8099",
+    "brokerToken": "",
+    "rejectUnauthorized": true,
+    "autoDisable": false,
+    "autoDisableExclude": ""
+  },
+
+  "portals": {
+    "mail": { "theme": "neutre", "title": "Messagerie", "host": "messagerie.example.org" },
+    "remoteHosts": ["acces.example.org"],
+    "vpn": { "enabled": true, "theme": "neutre", "title": "Accès distant", "host": "0.0.0.0", "port": 10443 }
+  },
+
+  "branding": {
+    "orgName": "Mon organisation",
+    "orgDomain": "example.org"
+  }
+}

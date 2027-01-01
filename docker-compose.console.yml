@@ -1,0 +1,8 @@
+# Publie la console sur son propre port (config.json : admin.port, et admin.host à 0.0.0.0).
+#   docker compose -f docker-compose.yml -f docker-compose.console.yml up -d --build
+# Par défaut elle n'est joignable que depuis le serveur lui-même ; ADMIN_BIND = adresse d'administration.
+# Ne jamais mettre ici une adresse exposée à Internet.
+services:
+  honeypot:
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-9090}:${ADMIN_PORT:-9090}"

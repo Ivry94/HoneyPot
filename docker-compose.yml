@@ -1,0 +1,37 @@
+# Déploiement : copier config.example.json en config.json, le renseigner, puis :
+#   docker compose up -d --build
+# Le service écoute en HTTP ; en DMZ il est publié derrière un reverse-proxy qui porte le certificat.
+# Console sur son propre port : ajouter docker-compose.console.yml (voir docs/GUIDE.md).
+services:
+  honeypot:
+    build: { context: . }
+    restart: always
+    # Publié sur l'adresse du serveur (BIND) ; en DMZ, mettre l'adresse atteinte par le reverse-proxy.
+    ports:
+      - "${BIND:-0.0.0.0}:${PORT:-8080}:8080"
+      # Second leurre « VPN SSL », port dédié (config.json: portals.vpn.port). Le port externe
+      # et interne doivent être identiques (pas de remap) pour rester cohérents avec config.json.
+      - "${VPN_BIND:-0.0.0.0}:${VPN_PORT:-10443}:${VPN_PORT:-10443}"
+    volumes:
+      # Captures persistantes (survivent à la reconstruction de l'image).
+      - honeypot-data:/app/data
+      # Configuration (secrets) fournie sur le serveur, jamais dans l'image ni le dépôt.
+      - ./config.json:/app/config.json:ro
+      # Mise à jour depuis la console (outils/installer-mise-a-jour.sh) : il dépose une demande, et ne fait que lire l'état.
+      - ./maj/demandes:/app/maj/demandes
+      - ./maj/etat:/app/maj/etat:ro
+    # Durcissement : rien d'inscriptible hors des captures, aucun privilège.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Un envoi massif ne doit pas épuiser le serveur, ni ses journaux remplir le disque.
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  honeypot-data:

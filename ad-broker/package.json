@@ -1,0 +1,12 @@
+{
+  "name": "ad-broker",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Marc Chevalier <marc@fbc.fr>",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "description": "Relais AD minimal (lookup + authenticate) entre le honeypot DMZ et l'API annuaire. À déployer sur un serveur interne.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

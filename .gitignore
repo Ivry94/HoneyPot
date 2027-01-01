@@ -1,0 +1,14 @@
+node_modules/
+config.json
+data/
+*.log
+pulldocker.ini
+
+# Clés/API déposées localement (jamais versionnées)
+CléAPI
+*.key
+*CléAPI*
+apm_live_*
+.env
+.env.*
+maj/

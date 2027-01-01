@@ -1,0 +1,985 @@
+// server.js — Honeypot : faux portails de connexion
+//
+// Objectif : présenter une page de connexion crédible, capturer les
+// tentatives d'authentification (adresse, mot de passe, IP, user-agent), les enrichir
+// (mot de passe fuité ? réputation de l'adresse ? géoloc de l'IP ?) et les exposer dans
+// une console protégée.
+//
+// Usage défensif uniquement : déception / détection d'attaques sur un domaine dont on est
+// propriétaire. Aucune donnée n'est renvoyée à l'attaquant ; seuls des services publics
+// (HIBP k-anonymat, ipwho.is…) sont interrogés pour l'enrichissement.
+
+import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { Store } from './lib/store.js';
+import { pwnedPasswordCount, emailReputation, geoLookup, ipReputation } from './lib/enrich.js';
+import { assessRisk } from './lib/risk.js';
+import { sendMail } from './lib/mailer.js';
+import { adLookup, adAuthenticate, adDisable } from './lib/adcheck.js';
+import { credLeakEnabled, credLeakGather, credLeakResult } from './lib/credleak.js';
+import { ipIntelEnabled, ipIntel } from './lib/ipintel.js';
+import { Users } from './lib/users.js';
+import { Settings } from './lib/settings.js';
+import { Canaries } from './lib/canary.js';
+import { MiseAJour } from './lib/maj.js';
+import { adresseClient, creerListe } from './lib/clientip.js';
+import { Debit, MapBornee } from './lib/limites.js';
+import { empreinte, estRealiste } from './lib/motdepasse.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// --- Configuration ----------------------------------------------------------
+function loadConfig() {
+  const p = process.env.HONEYPOT_CONFIG || path.join(__dirname, 'config.json');
+  if (!fs.existsSync(p)) {
+    console.error('config.json manquant — copiez config.example.json vers config.json et éditez-le.');
+    process.exit(1);
+  }
+  return JSON.parse(fs.readFileSync(p, 'utf8'));
+}
+const cfg = loadConfig();
+cfg.capture = cfg.capture || {};
+cfg.enrichment = cfg.enrichment || {};
+cfg.branding = cfg.branding || {};
+const DATA_DIR = process.env.HONEYPOT_DATA || path.join(__dirname, 'data');
+// Le mot de passe saisi n'est écrit en clair que si la configuration le demande explicitement.
+const EN_CLAIR = cfg.capture.storePlaintextPassword === true;
+const store = new Store(DATA_DIR, {
+  maxAttempts: cfg.capture.maxAttempts,
+  retentionDays: cfg.capture.retentionDays,
+  passwordRetentionDays: cfg.capture.passwordRetentionDays,
+  keepPlaintext: EN_CLAIR,
+});
+setInterval(() => {
+  const p = store.purge();
+  if (p.tentatives || p.motsDePasse) console.log(`[purge] ${p.tentatives} tentative(s) et ${p.motsDePasse} mot(s) de passe effacés`);
+}, 3600000).unref();
+const users = new Users(DATA_DIR);
+// Paramètres d'intégration pilotables depuis la console (clés externes + relais AD).
+// Surcharge et applique à chaud, par-dessus config.json, les valeurs de data/settings.json.
+const settings = new Settings(DATA_DIR, cfg);
+
+const tpl = (name) => fs.readFileSync(path.join(__dirname, 'views', name), 'utf8');
+const dashTpl = tpl('dashboard.html');
+const remoteTpl = tpl('portal-remote.html');
+const neutralTpl = tpl('portal-neutre.html');
+const execTpl = tpl('exec.html');
+
+// Habillage de chaque leurre : « neutre » (page générique fournie) ou l'habillage d'un produit.
+// Sans réglage, un habillage de produit sert s'il est présent dans views/, sinon la page neutre.
+const portails = cfg.portals || {};
+const vue = (n) => path.join(__dirname, 'views', n);
+function habillage(reglage, produit, fichier) {
+  if (reglage === 'neutre') return 'neutre';
+  if (fs.existsSync(vue(fichier))) return produit;
+  if (reglage) console.warn(`[habillage] « ${reglage} » : views/${fichier} absent, page neutre utilisée`);
+  return 'neutre';
+}
+const THEME_MAIL = habillage(portails.mail && portails.mail.theme, 'outlook', 'login.real.reason0.html');
+const THEME_VPN = habillage(portails.vpn && portails.vpn.theme, 'sophos', 'portal-vpn.html');
+const vpnTpl = THEME_VPN === 'sophos' ? tpl('portal-vpn.html') : null;
+const ORG_DOMAIN = cfg.branding.orgDomain || 'example.org';
+// Nom d'hôte affiché par le leurre de messagerie quand la requête n'en porte pas.
+const MAIL_HOST = (portails.mail && portails.mail.host) || ('owa.' + ORG_DOMAIN);
+
+// Habillage Outlook : copie de la vraie page. reason0 = formulaire vierge ; reason2 = « identifiants
+// incorrects ». Sur mobile, on active la classe de mise en page « tnarrow » (téléphone) ou « twide »
+// (tablette), ce que le vrai service fait selon le User-Agent ; sur poste, la page est inchangée.
+const pageReelle = (n) => (THEME_MAIL === 'outlook'
+  ? fs.readFileSync(vue(n), 'utf8').replace(/(name="destination" value=")[^"]*"/, (_, d) => `${d}https://${esc(MAIL_HOST)}/owa/"`)
+  : '');
+const loginReal0 = pageReelle('login.real.reason0.html');
+const loginReal2 = pageReelle('login.real.reason2.html');
+function toDeviceClass(html, cls) {
+  return html
+    .replace('<div id="mainLogonDiv" class="mouse">', `<div id="mainLogonDiv" class="${cls}">`)
+    .replace("var mainLogonDivClassName = 'mouse';", `var mainLogonDivClassName = '${cls}';`);
+}
+const loginVariants = {
+  '0': { mouse: loginReal0, tnarrow: toDeviceClass(loginReal0, 'tnarrow'), twide: toDeviceClass(loginReal0, 'twide') },
+  '2': { mouse: loginReal2, tnarrow: toDeviceClass(loginReal2, 'tnarrow'), twide: toDeviceClass(loginReal2, 'twide') },
+};
+// Classe de mise en page OWA selon le User-Agent (comme le vrai service).
+function owaDeviceClass(ua) {
+  ua = ua || '';
+  const isTablet = /iPad|Tablet|PlayBook|Nexus (7|9|10)|SM-T|KFAPWI|Silk/i.test(ua)
+    || (/Android/i.test(ua) && !/Mobile/i.test(ua));
+  if (isTablet) return 'twide';
+  const isPhone = /Mobi|iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|BlackBerry|BB10|Opera Mini/i.test(ua);
+  return isPhone ? 'tnarrow' : 'mouse';
+}
+
+// Types MIME des ressources statiques du thème OWA.
+const MIME = {
+  '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.eot': 'application/vnd.ms-fontobject',
+  '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.gif': 'image/gif',
+  '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const adminPath = String((cfg.admin && cfg.admin.path) || '').replace(/\/+$/, '');
+if (!/^\/[^/]/.test(adminPath)) {
+  console.error('admin.path manquant ou invalide dans config.json : indiquez un chemin secret, par exemple /_console-xxxx.');
+  process.exit(1);
+}
+// Port réservé à la console (facultatif) : les ports des leurres ne la servent alors plus du tout.
+const ADMIN_PORT = Number(cfg.admin.port) || 0;
+// Le mot de passe du modèle est public : il n'ouvre jamais la console.
+const BOOTSTRAP_OK = !!cfg.admin.user && !!cfg.admin.password && !/^CHANGE-MOI/i.test(cfg.admin.password);
+const canaries = new Canaries(DATA_DIR, ORG_DOMAIN);
+const maj = new MiseAJour(process.env.HONEYPOT_MAJ || path.join(__dirname, 'maj'), JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version);
+// Noms d'hôte qui servent le portail « accès distant » à la racine (sinon : /acces-distant/).
+const REMOTE_HOSTS = (portails.remoteHosts || ['acces.' + ORG_DOMAIN]).map((h) => h.toLowerCase());
+// Comptes jamais désactivés automatiquement (admins, comptes de test…), même si validate+autoDisable sont actifs.
+const AUTODISABLE_EXCLUDE = new Set();
+const disabledOnce = new MapBornee(1000); // compte → résultat du 1er essai (le relais déduplique aussi)
+const ECHECS_CONSOLE = new Debit(10, 15 * 60000);  // mots de passe refusés, par adresse
+const DEBIT_IP = new Debit(Number(cfg.capture.maxPerIpPerMinute) || 30, 60000);
+const DEBIT_TOTAL = new Debit(Number(cfg.capture.maxPerMinute) || 300, 60000);
+const DEBIT_JOURNAL = new Debit(1, 60000);         // une ligne par minute au plus quand on ignore
+
+// Calcule le risque de chaque tentative en tenant compte des agrégats (nb de tentatives
+// par adresse / par IP), puis renvoie une copie enrichie du champ `risk`.
+function withRisk(list) {
+  const byEmail = new Map();
+  const byIp = new Map();
+  for (const a of list) {
+    if (a.email) byEmail.set(a.email, (byEmail.get(a.email) || 0) + 1);
+    if (a.ip) byIp.set(a.ip, (byIp.get(a.ip) || 0) + 1);
+  }
+  return list.map((a) => ({
+    ...a,
+    risk: assessRisk(a, {
+      orgDomain: ORG_DOMAIN,
+      sameEmailCount: a.email ? byEmail.get(a.email) : 1,
+      sameIpCount: a.ip ? byIp.get(a.ip) : 1,
+    }),
+  }));
+}
+
+// Agrégats pour la VUE EXÉCUTIVE (synthèse direction) : KPI, courbe temporelle, répartition
+// du risque, top pays, top identifiants/mots de passe (tous vs ciblés @orgDomain).
+function execStats(voirMotsDePasse) {
+  const list = withRisk(store.all());
+  const mdp = (a) => (voirMotsDePasse && a.password) || (a.passwordLen
+    ? `${a.passwordHash ? 'empreinte ' + a.passwordHash : 'masqué'} (${a.passwordLen} car.)` : null);
+  const od = ORG_DOMAIN.toLowerCase();
+  const isOrg = (a) => !!(a.email && a.email.toLowerCase().endsWith('@' + od));
+  const targeted = list.filter(isOrg);
+
+  const uniq = (arr, f) => new Set(arr.map(f).filter(Boolean)).size;
+  const topBy = (arr, f, n = 8) => {
+    const m = new Map();
+    for (const a of arr) { const v = f(a); if (v) m.set(v, (m.get(v) || 0) + 1); }
+    return [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, n).map(([value, count]) => ({ value, count }));
+  };
+
+  // Courbe : tentatives par jour (ordre chronologique)
+  const byDay = new Map();
+  for (const a of list) { const d = (a.ts || '').slice(0, 10); if (d) byDay.set(d, (byDay.get(d) || 0) + 1); }
+  const timeline = [...byDay.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([date, count]) => ({ date, count }));
+
+  // Répartition par niveau de risque
+  const riskDist = { faible: 0, moyen: 0, 'élevé': 0, critique: 0 };
+  for (const a of list) if (riskDist[a.risk.level] != null) riskDist[a.risk.level]++;
+
+  return {
+    org: (cfg.branding && cfg.branding.orgName) || '',
+    orgDomain: ORG_DOMAIN,
+    generatedAt: new Date().toISOString(),
+    kpi: {
+      total: list.length,
+      targetedAttempts: targeted.length,
+      uniqueTargetedUsers: uniq(targeted, (a) => a.email),
+      uniqueIps: uniq(list, (a) => a.ip),
+      uniquePasswords: uniq(list, (a) => a.password || a.passwordHash),
+      pwnedPasswords: list.filter((a) => (a.pwnedCount || 0) > 0).length,
+      critical: list.filter((a) => a.risk.score >= 70).length,
+      high: list.filter((a) => a.risk.score >= 45 && a.risk.score < 70).length,
+      adFound: uniq(list.filter((a) => a.adAccount && a.adAccount.found), (a) => a.email),
+      compromised: list.filter((a) => a.adValid === true).length,
+      canaryHits: list.filter((a) => a.canary).length,
+    },
+    timeline,
+    riskDist,
+    topCountries: topBy(list, (a) => (a.geo && a.geo.country) || null, 7),
+    topLoginsAll: topBy(list, (a) => a.username, 8),
+    topLoginsTargeted: topBy(targeted, (a) => a.email, 8),
+    topPasswordsAll: topBy(list, mdp, 8),
+    topPasswordsTargeted: topBy(targeted, mdp, 8),
+    gauge: { targeted: targeted.length, targetedLeaked: targeted.filter((a) => (a.pwnedCount || 0) > 0).length },
+  };
+}
+
+// --- Utilitaires ------------------------------------------------------------
+// Relais de confiance : X-Forwarded-For n'est cru que s'il vient d'eux (voir lib/clientip.js).
+const RELAIS = creerListe(cfg.capture.trustedProxy);
+const clientIp = (req) => adresseClient(req.socket.remoteAddress, req.headers['x-forwarded-for'], RELAIS);
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, {
+    ...(THEME_MAIL === 'outlook' ? { 'Server': 'Microsoft-IIS/10.0', 'X-Powered-By': 'ASP.NET' } : { 'Server': 'nginx' }),
+    ...headers,
+  });
+  res.end(body);
+}
+
+function render(tplStr, vars) {
+  return tplStr.replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
+}
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function readBody(req, limit = 64 * 1024) {
+  return new Promise((resolve) => {
+    let data = ''; let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { req.destroy(); return; }
+      data += c;
+    });
+    req.on('end', () => resolve(data));
+    req.on('error', () => resolve(data));
+    req.on('close', () => resolve(data)); // corps trop long ou connexion coupée
+  });
+}
+
+// Un encodage invalide (« %zz ») est gardé tel quel : il ne doit pas faire échouer la capture.
+function decoder(s) {
+  const t = s.replace(/\+/g, ' ');
+  try { return decodeURIComponent(t); } catch { return t; }
+}
+function parseForm(body) {
+  const out = Object.create(null);
+  for (const pair of body.split('&')) {
+    if (!pair) continue;
+    const i = pair.indexOf('=');
+    if (i < 0) continue;
+    const k = decoder(pair.slice(0, i));
+    const v = decoder(pair.slice(i + 1));
+    out[k] = v;
+  }
+  return out;
+}
+
+function timingSafeEqual(a, b) {
+  const ba = Buffer.from(String(a)); const bb = Buffer.from(String(b));
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// Résout l'utilisateur de la console à partir de l'en-tête Basic.
+// Renvoie { user, role } ('admin' = accès complet, 'read' = lecture + notifications) ou null.
+// Le compte de config.json est le superadmin « bootstrap » (toujours admin).
+function resolveUser(req) {
+  const h = req.headers['authorization'] || '';
+  const m = /^Basic (.+)$/.exec(h);
+  if (!m) return null;
+  const dec = Buffer.from(m[1], 'base64').toString('utf8');
+  const i = dec.indexOf(':');
+  const u = i < 0 ? dec : dec.slice(0, i);
+  const p = i < 0 ? '' : dec.slice(i + 1);
+  if (BOOTSTRAP_OK && timingSafeEqual(u, cfg.admin.user) && timingSafeEqual(p, cfg.admin.password)) {
+    return { user: cfg.admin.user, role: 'admin', builtin: true };
+  }
+  const au = users.authenticate(u, p);
+  return au ? { user: au.login, role: au.role } : null;
+}
+
+// --- Enrichissement asynchrone d'une tentative ------------------------------
+// Garde-fou : aucune source externe ne doit pouvoir bloquer l'enrichissement.
+// Si la promesse ne se résout pas dans `ms`, on rend `fallback` (mur temporel dur,
+// même quand un socket reste ouvert sans terminer la réponse — cas où le timeout
+// socket natif ne se déclenche jamais).
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+// `password` = saisie en clair, transmise en mémoire le temps des contrôles (jamais écrite ici).
+async function enrich(attempt, password) {
+  const patch = {};
+  // Chaque source est ISOLÉE : son échec (ou son blocage) n'empêche jamais les autres
+  // d'aboutir ni l'alerte de partir. On applique l'enrichissement rapide d'abord (visible
+  // tout de suite dans la console), puis l'AD (borné), puis le mail — APRÈS tous les tests.
+  const run = async (name, cond, fn) => {
+    if (!cond) return;
+    try { await fn(); } catch (e) { console.error(`[enrich:${name}]`, e.message); }
+  };
+
+  // Mot de passe fuité ? (compteur HIBP, gratuit, k-anonymat)
+  await run('pwned', cfg.enrichment.pwnedPasswords && password, async () => {
+    const cle = empreinte(password);
+    patch.pwnedCount = store.pwCache.has(cle)
+      ? store.pwCache.get(cle).count
+      : (await withTimeout(pwnedPasswordCount(password), 12000, { count: null })).count;
+    if (patch.pwnedCount != null) store.pwCache.set(cle, { count: patch.pwnedCount });
+  });
+
+  // Réputation de l'adresse (MX, jetable, fuites HIBP si clé)
+  await run('reputation', !!attempt.email, async () => {
+    patch.reputation = store.emailCache.has(attempt.email)
+      ? store.emailCache.get(attempt.email)
+      : await withTimeout(emailReputation(attempt.email, {
+          hibpBreaches: cfg.enrichment.hibpBreaches, hibpApiKey: cfg.enrichment.hibpApiKey,
+        }), 15000, null);
+  });
+
+  // Géoloc / ASN de l'IP
+  await run('geo', cfg.enrichment.geoip && attempt.ip, async () => {
+    patch.geo = store.geoCache.has(attempt.ip)
+      ? store.geoCache.get(attempt.ip)
+      : await withTimeout(geoLookup(attempt.ip), 12000, null);
+  });
+
+  // Réputation IP en direct (AbuseIPDB)
+  await run('abuseipdb', cfg.enrichment.abuseipdb && cfg.enrichment.abuseipdbKey && attempt.ip, async () => {
+    patch.ipRep = (store.ipRepCache && store.ipRepCache.has(attempt.ip))
+      ? store.ipRepCache.get(attempt.ip)
+      : await withTimeout(ipReputation(attempt.ip, { abuseKey: cfg.enrichment.abuseipdbKey }), 12000, null);
+    if (store.ipRepCache && patch.ipRep) store.ipRepCache.set(attempt.ip, patch.ipRep);
+  });
+
+  // Réputation IP multi-sources GRATUITE (DNSBL, Tor, GreyNoise, StopForumSpam, VirusTotal, OTX).
+  await run('ipintel', ipIntelEnabled(cfg.ipIntel) && attempt.ip, async () => {
+    patch.ipIntel = store.ipIntelCache.has(attempt.ip)
+      ? store.ipIntelCache.get(attempt.ip)
+      : await withTimeout(ipIntel(cfg.ipIntel, attempt.ip), 15000, { checked: false });
+    if (patch.ipIntel && patch.ipIntel.checked) store.ipIntelCache.set(attempt.ip, patch.ipIntel);
+  });
+
+  // Fuites par PAIRE identifiant↔mot de passe (multi-sources). Limité aux adresses INTERNES
+  // (@orgDomain) ; une requête par adresse (cache mémoire), puis comparaison locale du mot de
+  // passe capturé à l'ensemble des mots de passe fuités du compte.
+  await run('credleak', !attempt.canary && credLeakEnabled(cfg.credLeak) && attempt.email
+      && attempt.email.toLowerCase().endsWith('@' + ORG_DOMAIN.toLowerCase()), async () => {
+    let gathered = store.credLeakCache.get(attempt.email);
+    if (!gathered) {
+      gathered = await withTimeout(credLeakGather(cfg.credLeak, attempt.email), 20000, { checked: false });
+      if (gathered.checked) store.credLeakCache.set(attempt.email, gathered);
+    }
+    patch.credLeak = credLeakResult(gathered, password);
+    if (patch.credLeak.pairMatch) console.log(`[credleak] match de paire : ${JSON.stringify(attempt.email)} (mot de passe capturé présent dans une fuite connue de ce compte)`);
+  });
+
+  // Enrichissement rapide disponible tout de suite dans la console (l'AD, plus lent, suit).
+  store.update(attempt.id, patch);
+
+  // Validation annuaire via le RELAIS AD (le honeypot ne parle qu'au broker, jamais à l'API annuaire).
+  // 1) lookup = le compte existe-t-il ? (lecture seule). 2) bind seulement si le compte est éligible
+  // et que `validate` est activé — garde-fous anti-lockout côté broker. Chaque appel est BORNÉ par
+  // un mur temporel dur : un relais qui ne répond pas ne doit jamais bloquer l'alerte.
+  const adcfg = cfg.adCheck;
+  await run('ad', !attempt.canary && !!(adcfg && adcfg.enabled), async () => {
+    const ident = attempt.email || attempt.username;
+    const look = await withTimeout(adLookup(adcfg, ident), 12000, { checked: false, found: false, error: 'timeout' });
+    patch.adAccount = look;
+    if (adcfg.validate && look.found && look.enabled !== false && !look.locked && password) {
+      const r = await withTimeout(adAuthenticate(adcfg, look.sAMAccountName || attempt.username, password), 12000, { valid: null, skipped: 'timeout' });
+      patch.adValid = r.valid === true;
+      // Contrôle non effectué (garde-fou du relais) ≠ mot de passe invalide.
+      patch.adAuth = { valid: r.skipped ? null : r.valid, skipped: r.skipped || null };
+      if (r.valid === true) {
+        console.log(`[ad] COMPTE COMPROMIS confirmé : ${look.sAMAccountName} (mot de passe valide)`);
+        // Désactivation automatique — option admin, DÉSACTIVÉE par défaut. Double garde-fou :
+        // liste d'exclusion locale (texte admin) + le relais a lui-même son propre mode "dryRun"
+        // (simulation, aucun appel réel à l'API annuaire tant qu'il n'est pas explicitement levé).
+        if (adcfg.autoDisable) {
+          const sam = String(look.sAMAccountName || '').toLowerCase();
+          const excl = String(adcfg.autoDisableExclude || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+          if (excl.includes(sam) || AUTODISABLE_EXCLUDE.has(sam)) {
+            console.log(`[ad] auto-désactivation IGNORÉE (compte exclu) : ${look.sAMAccountName}`);
+            patch.adDisabled = { disabled: false, skipped: 'excluded' };
+          } else if (disabledOnce.has(sam)) {
+            // Pas de nouvel essai : on rappelle le résultat du premier, qui a pu être une simulation ou un échec.
+            patch.adDisabled = { ...disabledOnce.get(sam), cached: true };
+          } else {
+            disabledOnce.set(sam, { disabled: false, skipped: 'en cours' });
+            const dr = await withTimeout(adDisable(adcfg, look.sAMAccountName), 12000, { disabled: false, skipped: 'timeout' });
+            patch.adDisabled = dr;
+            disabledOnce.set(sam, dr);
+            console.log(`[ad] ==== ${dr.dryRun ? 'SIMULATION désactivation (dryRun côté relais)' : (dr.disabled ? 'COMPTE DÉSACTIVÉ' : 'échec désactivation')} : ${look.sAMAccountName} ====`, JSON.stringify(dr));
+          }
+        }
+      }
+    }
+    store.update(attempt.id, patch);
+  });
+
+  // Tous les tests sont terminés → l'alerte e-mail part maintenant, complète.
+  maybeAlert(attempt).catch((e) => console.error('[mail] alerte', e.message));
+}
+
+// --- Alerte e-mail sur tentative à risque -----------------------------------
+const lastAlert = new MapBornee(5000); // clé (email|ip) -> timestamp, pour limiter le flux
+async function maybeAlert(a) {
+  const m = cfg.mail;
+  if (!m || !m.enabled) return;
+  const all = store.all();
+  const sameEmail = a.email ? all.filter((x) => x.email === a.email).length : 1;
+  const sameIp = a.ip ? all.filter((x) => x.ip === a.ip).length : 1;
+  const risk = assessRisk(a, { orgDomain: ORG_DOMAIN, sameEmailCount: sameEmail, sameIpCount: sameIp });
+  if (!a.canary && risk.score < (m.alertMinRisk != null ? m.alertMinRisk : 70)) return;
+  const key = a.canary ? `canari:${a.canary.id}:${a.ip}` : (a.email || a.ip || 'x');
+  const now = Date.now();
+  if (now - (lastAlert.get(key) || 0) < (m.throttleMinutes || 15) * 60000) return;
+  lastAlert.set(key, now);
+  // Destinataires = liste fixe mail.to + comptes console « notifications activées ».
+  const to = [...new Set([...(m.to || []), ...users.notifyRecipients()])];
+  try {
+    await sendMail({ ...m, to }, { subject: a.canary
+      ? `[Honeypot] PIÈGE DÉCLENCHÉ — identifiant canari rejoué depuis ${a.ip}`
+      : `[Honeypot ${NOM_PORTAIL[a.portal] || 'Messagerie'}] Tentative à risque ${risk.score}/100 — ${a.email || a.ip}`, html: alertHtml(a, risk) });
+    console.log(`[mail] alerte envoyée (${key}, risque ${risk.score}, ${to.length} destinataire(s))`);
+  } catch (e) {
+    console.error('[mail] échec envoi :', e.message);
+  }
+}
+
+const NOM_PORTAIL = { 'acces-distant': 'Accès distant', 'vpn-ssl': 'VPN SSL' };
+
+// Le mot de passe saisi ne part jamais par courriel : il se consulte dans la console, s'il est conservé.
+function alertHtml(a, risk) {
+  const g = a.geo || {}; const rep = a.reputation || {};
+  const li = risk.reasons.map((r) => `<li><b>+${r.pts}</b> ${esc(r.label)}</li>`).join('');
+  const breaches = (rep.breaches || []).map((b) => (typeof b === 'string' ? b : `${b.name}${b.date ? ' (' + b.date + ')' : ''}`)).join(', ');
+  return `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:640px">
+    <h2 style="color:#c1272d;margin:0 0 4px">⚠️ Honeypot — risque ${risk.score}/100 (${esc(risk.level)})</h2>
+    <p style="margin:0 0 12px;color:#444">${esc(risk.verdict || '')}</p>
+    ${a.canary ? `<p style="background:#fdecec;padding:8px 10px"><b>Identifiant canari rejoué</b> (${esc(a.canary.kind)}). Emplacement semé : ${esc(a.canary.location || 'non renseigné')}</p>` : ''}
+    ${a.adDisabled && a.adDisabled.disabled ? '<p style="background:#fdecec;padding:8px 10px"><b>Compte désactivé automatiquement</b> par le honeypot (option admin).</p>' : ''}
+    ${a.adDisabled && a.adDisabled.dryRun ? '<p style="background:#fff6e0;padding:8px 10px"><b>Simulation</b> : le compte AURAIT été désactivé (mode simulation du relais, aucune action réelle).</p>' : ''}
+    <p style="margin:0 0 8px">Portail : ${NOM_PORTAIL[a.portal] || 'Messagerie'}</p>
+    <table style="border-collapse:collapse;font-size:14px">
+      <tr><td style="color:#666;padding:2px 10px 2px 0">Date</td><td>${esc((a.ts || '').replace('T', ' ').slice(0, 19))} UTC</td></tr>
+      <tr><td style="color:#666;padding:2px 10px 2px 0">Identifiant</td><td>${esc(a.username || '')} → <b>${esc(a.email || '')}</b></td></tr>
+      <tr><td style="color:#666;padding:2px 10px 2px 0">Mot de passe</td><td>${a.passwordLen || 0} caractères ${a.pwnedCount > 0 ? '<b style="color:#c1272d">(fuité ×' + a.pwnedCount.toLocaleString('fr') + ')</b>' : ''}</td></tr>
+      <tr><td style="color:#666;padding:2px 10px 2px 0">Source</td><td>${esc(a.ip || '')} — ${esc([g.city, g.country].filter(Boolean).join(', ') || '?')} ${esc(g.as || '')}</td></tr>
+      ${breaches ? `<tr><td style="color:#666;padding:2px 10px 2px 0">Fuites adresse</td><td>${esc(breaches)}</td></tr>` : ''}
+    </table>
+    <p style="color:#666;font-size:13px;margin:12px 0 4px"><b>Pourquoi ce score</b></p>
+    <ul style="margin:0;padding-left:18px;font-size:13px;color:#333">${li}</ul>
+  </div>`;
+}
+
+// --- Normalisation de l'identifiant saisi -----------------------------------
+// Les attaquants saisissent « DOMAINE\user », « user », ou « user@domaine ».
+function extractEmail(username, orgDomain) {
+  const u = String(username || '').trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u)) return u.toLowerCase();
+  const bare = u.includes('\\') ? u.split('\\').pop() : u;
+  if (orgDomain && bare && !bare.includes('@')) return (bare + '@' + orgDomain).toLowerCase();
+  return null;
+}
+
+// --- Routeur ----------------------------------------------------------------
+const estConsole = (p) => p === adminPath || p.startsWith(adminPath + '/');
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  // Console d'administration (404 ici si elle a son propre port)
+  if (!ADMIN_PORT && estConsole(p)) {
+    return handleAdmin(req, res, p);
+  }
+
+  // Second leurre : portail « accès distant » au nom de l'organisation.
+  const onRemoteHost = REMOTE_HOSTS.includes(String(req.headers.host || '').split(':')[0].toLowerCase());
+  if (p === '/acces-distant' || p === '/acces-distant/' || (onRemoteHost && p === '/')) {
+    return serveRemote(res, url.searchParams.get('erreur') === '1');
+  }
+  if (p === '/acces-distant/auth' && req.method === 'POST') {
+    return handleLogin(req, res, 'acces-distant');
+  }
+
+  // Ressources statiques du thème OWA (polices, favicon…), servies depuis public/ à
+  // l'identique du vrai service. Protégé contre la traversée de répertoire.
+  if ((p.startsWith('/owa/auth/') && p !== '/owa/auth/logon.aspx') || p === '/favicon.ico') {
+    return serveStatic(req, res, p);
+  }
+
+  // Healthcheck (comme le vrai OWA)
+  if (p === '/owa/healthcheck.htm') {
+    return send(res, 200, THEME_MAIL === 'outlook' ? '200 OK Microsoft Exchange' : 'OK', { 'Content-Type': 'text/html' });
+  }
+
+  // Racine → /owa/
+  if (p === '/' || p === '/owa' ) {
+    return send(res, 302, '', { 'Location': '/owa/' });
+  }
+
+  // /owa/ → logon
+  if (p === '/owa/' || p === '/ecp/' || p === '/ecp') {
+    const dest = 'https://' + (req.headers.host || MAIL_HOST) + p;
+    return send(res, 302, '', {
+      'Location': `/owa/auth/logon.aspx?url=${encodeURIComponent(dest)}&reason=0`,
+    });
+  }
+
+  // Page de connexion
+  if (p === '/owa/auth/logon.aspx') {
+    const reason = url.searchParams.get('reason') || '0';
+    return serveLogin(req, res, reason);
+  }
+
+  // Soumission du formulaire
+  if (p === '/owa/auth.owa' && req.method === 'POST') {
+    return handleLogin(req, res);
+  }
+
+  // Tout le reste ressemble à IIS
+  return send(res, 404, '', { 'Content-Type': 'text/html' });
+}
+
+function pageNeutre(titre, action, error) {
+  return render(neutralTpl, {
+    titre: esc(titre), action, org: esc(cfg.branding.orgName || ''), errorAttr: error ? 'style="display:block"' : '',
+  });
+}
+
+function serveLogin(req, res, reason) {
+  if (THEME_MAIL === 'neutre') {
+    return send(res, 200, pageNeutre((portails.mail && portails.mail.title) || 'Messagerie', '/owa/auth.owa', reason === '2'), {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, no-store', 'X-Frame-Options': 'SAMEORIGIN',
+    });
+  }
+  // Copie exacte de la vraie page ; reason=2 affiche l'erreur d'identifiants native.
+  // La classe de mise en page est choisie selon l'appareil (poste/tablette/téléphone).
+  const set = loginVariants[reason === '2' ? '2' : '0'];
+  const body = set[owaDeviceClass(req.headers['user-agent'])] || set.mouse;
+  send(res, 200, body, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache, no-store',
+    'Expires': '-1',
+    'Pragma': 'no-cache',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'X-AspNet-Version': '4.0.30319',
+    'X-OWA-Version': '15.2.2562.57',
+  });
+}
+
+function serveRemote(res, error) {
+  send(res, 200, render(remoteTpl, { org: esc(cfg.branding.orgName || ''), errorAttr: error ? 'style="display:block"' : '' }), {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache, no-store',
+    'X-Frame-Options': 'SAMEORIGIN',
+  });
+}
+
+function serveStatic(req, res, p) {
+  if (THEME_MAIL === 'neutre') return send(res, 404, '');
+  const rel = p.replace(/^\/+/, '').split('?')[0];
+  const full = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!full.startsWith(PUBLIC_DIR + path.sep)) return send(res, 404, '');
+  fs.readFile(full, (err, buf) => {
+    if (err) return send(res, 404, '');
+    const ext = path.extname(full).toLowerCase();
+    send(res, 200, buf, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': 'public,max-age=2592000',
+    });
+  });
+}
+
+async function handleLogin(req, res, portal = 'owa', preParsed = null) {
+  const body = preParsed ? '' : await readBody(req);
+  const form = preParsed ? { username: preParsed.username, password: preParsed.password } : parseForm(body);
+  const ip = clientIp(req);
+  const orgDomain = ORG_DOMAIN;
+  const coupe = (v, n) => (v == null ? null : String(v).slice(0, n)); // un champ ne remplit pas le disque
+  const saisi = String(form.password || form.passwordText || '');
+  const password = coupe(saisi, 256);
+
+  const attempt = {
+    id: crypto.randomUUID(),
+    ts: new Date().toISOString(),
+    portal,
+    ip,
+    xff: coupe(req.headers['x-forwarded-for'] || null, 512),
+    ua: coupe(req.headers['user-agent'] || null, 512),
+    username: coupe(form.username || form.userName || '', 256),
+    password: EN_CLAIR ? password : null,
+    passwordLen: saisi.length,
+    passwordHash: saisi ? empreinte(saisi).slice(0, 8) : null,
+    passwordStrong: estRealiste(password),
+    email: null,
+    destination: coupe(form.destination || null, 512),
+    pwnedCount: null,
+    reputation: null,
+    geo: null,
+  };
+  attempt.email = extractEmail(attempt.username, orgDomain);
+  if (portal !== 'owa') attempt.portal = portal;
+  // Comparaison faite ici, sur la saisie brute : elle vaut même si le mot de passe n'est pas stocké.
+  attempt.canary = canaries.match(attempt.username, saisi);
+  if (attempt.canary) console.log(`[canari] identifiant piège rejoué (${attempt.canary.kind}) depuis ${ip}`);
+
+  // Au-delà du débit admis, la tentative reçoit la même réponse mais n'est ni enregistrée ni contrôlée.
+  // Un canari a ses propres compteurs : le bruit ne peut pas le masquer.
+  const file = attempt.canary ? 'canari' : 'courant';
+  if (DEBIT_IP.prendre(`${file}:${ip}`) && DEBIT_TOTAL.prendre(file)) {
+    store.add(attempt);
+    // Enrichissement en tâche de fond : ne bloque pas la réponse à l'attaquant.
+    enrich(attempt, password).catch((e) => console.error('enrich error', e));
+    // JSON.stringify : un retour à la ligne saisi ne peut pas forger une ligne de journal.
+    console.log(`[capture] ${attempt.ts} ip=${ip} user=${JSON.stringify(attempt.username)} len=${attempt.passwordLen}`);
+  } else if (DEBIT_JOURNAL.prendre('ignore')) {
+    console.warn(`[capture] débit dépassé (dernière adresse : ${ip}) : tentatives ignorées`);
+  }
+
+  // On renvoie une erreur de connexion crédible → l'attaquant réessaie (= plus de capture).
+  if (portal === 'acces-distant') return send(res, 302, '', { 'Location': '/acces-distant/?erreur=1' });
+  if (portal === 'vpn-ssl' && THEME_VPN === 'neutre') return send(res, 302, '', { 'Location': '/remote/login?erreur=1' });
+  if (portal === 'vpn-ssl') {
+    // Réponse texte façon protocole SSL VPN (indicatif) : échec systématique → l'attaquant retente,
+    // donc davantage de captures. Aucune donnée utile n'est jamais renvoyée.
+    return send(res, 200, 'ret=1,reason=-1,err=1', { 'Content-Type': 'text/plain; charset=utf-8' });
+  }
+  send(res, 302, '', {
+    'Location': `/owa/auth/logon.aspx?url=${encodeURIComponent('https://' + (req.headers.host || MAIL_HOST) + '/owa/')}&reason=2`,
+  });
+}
+
+// --- Console d'administration ------------------------------------------------
+// Une page tierce ouverte par un administrateur ne doit pas pouvoir agir à sa place (CSRF).
+function memeOrigine(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site === 'same-origin' || site === 'none';
+  if (!req.headers.origin) return true; // hors navigateur (curl, script)
+  try {
+    const hote = new URL(req.headers.origin).host;
+    return hote === req.headers.host || hote === req.headers['x-forwarded-host'];
+  } catch { return false; }
+}
+
+const PROTECTION_CONSOLE = {
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer', // le chemin secret ne fuit pas par les liens
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+};
+
+async function handleAdmin(req, res, p) {
+  for (const [k, v] of Object.entries(PROTECTION_CONSOLE)) res.setHeader(k, v);
+  const ip = clientIp(req);
+  if (ECHECS_CONSOLE.atteint(ip)) {
+    return send(res, 429, 'Trop de tentatives. Réessayez dans 15 minutes.', { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '900' });
+  }
+  const auth = resolveUser(req);
+  if (!auth && req.headers.authorization) {
+    ECHECS_CONSOLE.prendre(ip);
+    console.warn(`[console] connexion refusée depuis ${ip}`);
+  }
+  if (!auth) {
+    return send(res, 401, 'Authentification requise', {
+      'WWW-Authenticate': 'Basic realm="Restricted"',
+      'Content-Type': 'text/plain; charset=utf-8',
+    });
+  }
+  const isAdmin = auth.role === 'admin';
+  const json = { 'Content-Type': 'application/json; charset=utf-8' };
+  const forbid = () => send(res, 403, JSON.stringify({ error: 'forbidden', need: 'admin' }), json);
+
+  const sub = p.slice(adminPath.length) || '/';
+  if ((req.method !== 'GET' || sub === '/api/test-mail') && !memeOrigine(req)) {
+    return send(res, 403, JSON.stringify({ error: 'origine refusée' }), json);
+  }
+
+  // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
+  if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role }), json);
+
+  // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---
+  if (sub === '/api/exec') {
+    return send(res, 200, JSON.stringify(execStats(isAdmin)), { ...json, 'Cache-Control': 'no-store' });
+  }
+
+  // --- Clés & intégrations (réservé à l'admin complet) ---
+  // Les secrets ne sont jamais renvoyés en clair (aperçu masqué uniquement).
+  if (sub === '/api/settings' && req.method === 'GET') {
+    if (!isAdmin) return forbid();
+    return send(res, 200, JSON.stringify({ settings: settings.view() }), { ...json, 'Cache-Control': 'no-store' });
+  }
+  if (sub === '/api/settings' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    let d = {};
+    const body = await readBody(req);
+    try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
+    try {
+      const view = settings.update(d);
+      return send(res, 200, JSON.stringify({ ok: true, settings: view }), json);
+    } catch (e) {
+      return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
+    }
+  }
+  // --- Mise à jour (réservé à l'admin complet) : la console dépose une demande, le serveur la traite (lib/maj.js) ---
+  if (sub === '/api/maj' && req.method === 'GET') {
+    if (!isAdmin) return forbid();
+    return send(res, 200, JSON.stringify(maj.etat()), { ...json, 'Cache-Control': 'no-store' });
+  }
+  if (sub === '/api/maj' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    let d = {};
+    try { d = JSON.parse(await readBody(req)) || {}; } catch { /* refusé plus bas */ }
+    try { maj.demander(d.action, auth.user); } catch (e) { return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json); }
+    console.log(`[console] ${d.action} demandé par ${String(auth.user).replace(/[^\w.@-]/g, '_')}`);
+    return send(res, 200, JSON.stringify({ ok: true }), json);
+  }
+  // --- Identifiants canari (réservé à l'admin complet) ---
+  if (sub === '/api/canaries' && req.method === 'GET') {
+    if (!isAdmin) return forbid();
+    return send(res, 200, JSON.stringify({ canaries: canaries.list(), suggestion: canaries.suggest() }), { ...json, 'Cache-Control': 'no-store' });
+  }
+  if (sub === '/api/canaries' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    let d = {};
+    const body = await readBody(req);
+    try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
+    try {
+      // Un canari ne doit pas porter l'identifiant d'un vrai agent.
+      const look = await withTimeout(adLookup(cfg.adCheck, extractEmail(d.username, ORG_DOMAIN) || d.username), 8000, { checked: false });
+      if (look.found && !d.force) throw new Error(`« ${d.username} » correspond à un compte réel de l'AD : choisir un autre identifiant`);
+      canaries.create(d);
+      return send(res, 200, JSON.stringify({ ok: true, canaries: canaries.list() }), json);
+    } catch (e) {
+      return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
+    }
+  }
+  if (req.method === 'POST' && sub.startsWith('/api/canaries/') && sub.endsWith('/delete')) {
+    if (!isAdmin) return forbid();
+    const id = decodeURIComponent(sub.slice('/api/canaries/'.length, -'/delete'.length));
+    const ok = canaries.remove(id);
+    return send(res, ok ? 200 : 404, JSON.stringify({ ok, canaries: canaries.list() }), json);
+  }
+
+  if (sub === '/exec' || sub === '/exec/') {
+    return send(res, 200, render(execTpl, {
+      base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''),
+    }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  }
+
+  // Console détaillée (tableau des tentatives) — désormais sous /detail ;
+  // la racine de la console affiche la vue exécutive par défaut (voir le catch-all plus bas).
+  if (sub === '/detail' || sub === '/detail/') {
+    return send(res, 200, render(dashTpl, {
+      base: esc(adminPath), jbase: JSON.stringify(adminPath), org: esc(cfg.branding.orgName || ''), domaine: esc(ORG_DOMAIN),
+    }), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  }
+
+  // --- Gestion des comptes console (réservée à l'admin complet) ---
+  if (sub === '/api/users' && req.method === 'GET') {
+    if (!isAdmin) return forbid();
+    return send(res, 200, JSON.stringify({ users: users.list() }), json);
+  }
+  if (sub === '/api/users' && req.method === 'POST') {
+    if (!isAdmin) return forbid();
+    let d = {};
+    const body = await readBody(req);
+    try { d = JSON.parse(body) || {}; } catch { d = parseForm(body); }
+    try {
+      users.create({ login: d.login, password: d.password, email: d.email, role: d.role,
+        notify: d.notify === true || d.notify === 'on' || d.notify === 'true' });
+      return send(res, 200, JSON.stringify({ ok: true, users: users.list() }), json);
+    } catch (e) {
+      return send(res, 400, JSON.stringify({ ok: false, error: e.message }), json);
+    }
+  }
+  if (req.method === 'POST' && sub.startsWith('/api/users/') && sub.endsWith('/delete')) {
+    if (!isAdmin) return forbid();
+    const login = decodeURIComponent(sub.slice('/api/users/'.length, -'/delete'.length));
+    const ok = users.remove(login);
+    return send(res, ok ? 200 : 404, JSON.stringify({ ok, login, users: users.list() }), json);
+  }
+
+  // Suppression d'une tentative — réservée aux admins (un compte « lecture » ne supprime pas).
+  // Deux formes : DELETE /api/attempts/:id (direct) ET POST /api/attempts/:id/delete
+  // — car derrière un WAF/reverse-proxy , la méthode DELETE est souvent bloquée.
+  if (req.method === 'DELETE' && sub.startsWith('/api/attempts/')) {
+    if (!isAdmin) return forbid();
+    const id = decodeURIComponent(sub.slice('/api/attempts/'.length));
+    const ok = store.remove(id);
+    return send(res, ok ? 200 : 404, JSON.stringify({ ok, id }), json);
+  }
+  if (req.method === 'POST' && sub.startsWith('/api/attempts/') && sub.endsWith('/delete')) {
+    if (!isAdmin) return forbid();
+    const id = decodeURIComponent(sub.slice('/api/attempts/'.length, -'/delete'.length));
+    const ok = store.remove(id);
+    return send(res, ok ? 200 : 404, JSON.stringify({ ok, id }), json);
+  }
+
+  if (sub === '/api/attempts' || sub === '/api/attempts/') {
+    // Plus récent d'abord, avec score de risque. Le mot de passe en clair est réservé aux administrateurs.
+    const tout = withRisk(store.all()).reverse().map((a) => (isAdmin ? a : { ...a, password: null }));
+    const stats = store.stats();
+    stats.highRisk = tout.filter((a) => a.risk.score >= 45).length;
+    const data = tout.slice(0, 5000); // la page reste utilisable après un envoi massif ; l'export donne tout
+    return send(res, 200, JSON.stringify({ stats, attempts: data }), {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+  }
+
+  if (sub === '/api/test-mail') {
+    if (!isAdmin) return forbid();
+    const m = cfg.mail || {};
+    const to = (m.to || []).join(', ') || '(aucun destinataire configuré)';
+    sendMail(m, {
+      subject: '[Honeypot] E-mail de test',
+      html: '<div style="font-family:Segoe UI,Arial,sans-serif"><h2>✅ Honeypot</h2>'
+        + '<p>E-mail de test envoyé par le honeypot. Si vous le recevez, le relais SMTP est opérationnel.</p>'
+        + '<p style="color:#666;font-size:13px">Les alertes « tentative à risque » emprunteront ce même relais.</p></div>',
+    }).then((r) => send(res, 200, JSON.stringify({ ok: true, transport: r.transport, to }), { 'Content-Type': 'application/json; charset=utf-8' }))
+      .catch((e) => send(res, 500, JSON.stringify({ ok: false, error: e.message, to }), { 'Content-Type': 'application/json; charset=utf-8' }));
+    return;
+  }
+
+  if (sub === '/api/export.csv') {
+    const rows = [['date', 'ip', 'pays', 'asn', 'ip_abus_score', 'ip_signalements', 'ip_tor',
+      'username', 'email', 'mot_de_passe', 'longueur',
+      'pwned_count', 'mx_valide', 'jetable', 'fuites_email',
+      'risque_score', 'risque_niveau', 'risque_verdict', 'user_agent', 'portail', 'canari']];
+    for (const a of withRisk(store.all())) {
+      const r = a.reputation || {};
+      const g = a.geo || {};
+      const ir = a.ipRep || {};
+      rows.push([
+        a.ts, a.ip, g.country || '', g.as || '',
+        ir.abuseScore == null ? '' : ir.abuseScore, ir.totalReports == null ? '' : ir.totalReports,
+        ir.isTor == null ? '' : ir.isTor,
+        a.username, a.email || '',
+        !isAdmin || a.password == null ? '' : a.password, a.passwordLen,
+        a.pwnedCount == null ? '' : a.pwnedCount,
+        r.mxValid == null ? '' : r.mxValid, r.disposable == null ? '' : r.disposable,
+        (r.breaches || []).map((b) => (typeof b === 'string' ? b : `${b.name} (${b.date || '?'})`)).join('|'),
+        a.risk.score, a.risk.level, a.risk.verdict,
+        (a.ua || '').replace(/[\r\n]/g, ' '),
+        a.portal || 'owa', a.canary ? a.canary.kind : '',
+      ]);
+    }
+    const csv = rows.map((row) => row.map((c) => {
+      let s = String(c);
+      // Une saisie commençant par = + - @ serait exécutée comme formule par le tableur.
+      if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return /[",;\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(';')).join('\r\n');
+    return send(res, 200, '\uFEFF' + csv, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="honeypot.csv"',
+    });
+  }
+
+  // Page d'accueil par défaut de la console = VUE EXÉCUTIVE (synthèse direction).
+  // La console détaillée reste accessible sous {adminPath}/detail.
+  return send(res, 200, render(execTpl, {
+    base: esc(adminPath),
+    jbase: JSON.stringify(adminPath),
+    org: esc(cfg.branding.orgName || ''),
+  }), {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+}
+
+function serveVpn(res, error) {
+  if (THEME_VPN === 'neutre') {
+    return send(res, 200, pageNeutre((portails.vpn && portails.vpn.title) || 'Accès distant', '/remote/logincheck', error), {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, no-store', 'Server': 'nginx',
+    });
+  }
+  send(res, 200, render(vpnTpl, { errorAttr: error ? 'style="display:block"' : '' }), {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache, no-store',
+    'Server': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+  });
+}
+async function handleVpn(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+  if (p === '/remote/logincheck' && req.method === 'POST') {
+    const body = await readBody(req);
+    const form = parseForm(body);
+    let password = form.password_plain || form.password || '';
+    if (!password && form.credential) {
+      try { password = Buffer.from(form.credential, 'base64').toString('utf8'); } catch { /* */ }
+    }
+    return handleLogin(req, res, 'vpn-ssl', { username: form.username || '', password });
+  }
+  // /remote/login, /remote/fgt_lang et la racine : page de connexion (toutes les URL
+  // connues des scanners spécialisés renvoient la même page, comme le ferait le vrai service).
+  return serveVpn(res, url.searchParams.get('erreur') === '1');
+}
+
+// --- Démarrage --------------------------------------------------------------
+function onReq(req, res) {
+  handle(req, res).catch((e) => {
+    console.error('handler error', e);
+    try { send(res, 500, ''); } catch { /* */ }
+  });
+}
+
+const TLS = cfg.https && cfg.https.enabled
+  ? { key: fs.readFileSync(cfg.https.key), cert: fs.readFileSync(cfg.https.cert) } : null;
+
+// Un client qui n'envoie sa requête qu'au compte-gouttes ne doit pas garder une connexion ouverte.
+function creerServeur(ecouteur, tlsOpts) {
+  const srv = tlsOpts ? https.createServer(tlsOpts, ecouteur) : http.createServer(ecouteur);
+  srv.headersTimeout = 10000;
+  srv.requestTimeout = 20000;
+  srv.maxConnections = 500;
+  return srv;
+}
+
+const proto = TLS ? 'https' : 'http';
+creerServeur(onReq, TLS).listen(cfg.port, cfg.host, () => {
+  console.log(`Leurre messagerie (habillage ${THEME_MAIL}) à l'écoute sur ${proto}://${cfg.host}:${cfg.port}`);
+  if (!ADMIN_PORT) console.log(`Console  : ${proto}://${cfg.host}:${cfg.port}${adminPath}  (user: ${cfg.admin.user})`);
+  console.log(`Capture  : plaintext=${EN_CLAIR}  |  conservation=${store.retentionDays || 'illimitée'} j  |  HIBP-pwd=${!!cfg.enrichment.pwnedPasswords}  geoip=${!!cfg.enrichment.geoip}  hibp-breaches=${!!cfg.enrichment.hibpBreaches}`);
+});
+
+if (ADMIN_PORT) {
+  const hote = cfg.admin.host || '127.0.0.1';
+  creerServeur((req, res) => {
+    (async () => {
+      const p = new URL(req.url, 'http://localhost').pathname;
+      return estConsole(p) ? handleAdmin(req, res, p) : send(res, 404, '');
+    })().catch((e) => { console.error('console error', e); try { send(res, 500, ''); } catch { /* */ } });
+  }, TLS).listen(ADMIN_PORT, hote, () => console.log(`Console  : ${proto}://${hote}:${ADMIN_PORT}${adminPath}  (user: ${cfg.admin.user}), absente des ports leurres`));
+}
+
+// Second leurre « VPN SSL » : SON PROPRE port (pas de routage par Host), publié séparément
+// par le pare-feu/reverse-proxy, plus crédible qu'une simple page web.
+const vpnCfg = portails.vpn || {};
+if (vpnCfg.enabled !== false && vpnCfg.port) {
+  creerServeur((req, res) => {
+    handleVpn(req, res).catch((e) => { console.error('vpn handler error', e); try { send(res, 500, ''); } catch { /* */ } });
+  }).listen(vpnCfg.port, vpnCfg.host || cfg.host, () => {
+    console.log(`Leurre VPN (habillage ${THEME_VPN}) à l'écoute sur http://${vpnCfg.host || cfg.host}:${vpnCfg.port}`);
+  });
+}
+
+// Réglages à risque : signalés à chaque démarrage, sans rien changer d'office.
+const avertir = (cond, texte) => { if (cond) console.warn('[sécurité] ' + texte); };
+avertir(!BOOTSTRAP_OK, 'admin.password est vide ou vaut celui du modèle : ce compte ne peut pas ouvrir la console.');
+avertir(EN_CLAIR, 'capture.storePlaintextPassword=true : les mots de passe saisis sont conservés en clair.');
+avertir(!store.retentionDays, 'capture.retentionDays absent : les captures ne sont jamais purgées.');
+avertir(RELAIS.vide, 'capture.trustedProxy vide : X-Forwarded-For n\'est lu que depuis une adresse privée.');
+avertir(RELAIS.tous, 'capture.trustedProxy="*" : l\'adresse source peut être falsifiée par le visiteur.');
+avertir(!ADMIN_PORT, 'admin.port absent : la console est servie sur le même port que le leurre.');
+avertir(cfg.mail && cfg.mail.enabled && cfg.mail.mode !== 'brevo' && cfg.mail.rejectUnauthorized !== true, 'mail.rejectUnauthorized n\'est pas à true : le certificat du serveur SMTP n\'est pas vérifié.');
+avertir(cfg.adCheck && cfg.adCheck.enabled && !/^https:/i.test(cfg.adCheck.brokerUrl || ''), 'adCheck.brokerUrl en http : jeton et mots de passe circulent en clair jusqu\'au relais.');
+avertir(cfg.adCheck && cfg.adCheck.enabled && /^https:/i.test(cfg.adCheck.brokerUrl || '') && cfg.adCheck.rejectUnauthorized === false, 'adCheck.rejectUnauthorized=false : le certificat du relais n\'est pas vérifié.');
+
+// Arrêt du conteneur : écrire ce qui attend, puis sortir sans délai.
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => { try { store.flush(); } catch (e) { console.error('[stockage]', e.message); } process.exit(0); });
+}

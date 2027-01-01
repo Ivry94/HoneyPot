@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau de bord exécutif — {{org}}</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--card2:#161922;--line:#2a2f3a;--txt:#e7e9ee;--mut:#9aa3b2;
+--accent:#4aa3ff;--red:#ff5a5a;--amber:#ffb020;--orange:#ff8a3d;--green:#36c76f;--crit:#ff3b5c;}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 'Segoe UI',system-ui,sans-serif;}
+a{color:var(--accent);text-decoration:none;}
+header{padding:16px 26px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px;}
+header .sub{color:var(--mut);font-size:12px;}
+.spacer{flex:1;}
+.btn{background:var(--card);border:1px solid var(--line);color:var(--txt);padding:7px 12px;border-radius:7px;
+     text-decoration:none;cursor:pointer;font-size:13px;display:inline-block;}
+.btn:hover{border-color:var(--accent);}
+.main{padding:20px 26px 48px;max-width:1280px;margin:0 auto;}
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px;}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;position:relative;overflow:hidden;}
+.kpi .n{font-size:30px;font-weight:800;line-height:1;letter-spacing:-.5px;}
+.kpi .l{color:var(--mut);font-size:12px;margin-top:7px;}
+.kpi .s{font-size:11px;margin-top:5px;color:var(--mut);}
+.kpi.alert{border-color:rgba(255,59,92,.4);background:linear-gradient(180deg,rgba(255,59,92,.08),var(--card));}
+.kpi.alert .n{color:var(--crit);}
+.kpi.warn .n{color:var(--amber);}
+.kpi.good .n{color:var(--green);}
+.kpi .tag{position:absolute;top:12px;right:14px;font-size:11px;}
+/* Grille de panneaux */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+.panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 14px;font-weight:600;}
+.col12{grid-column:span 12;} .col8{grid-column:span 8;} .col6{grid-column:span 6;}
+.col5{grid-column:span 5;} .col7{grid-column:span 7;} .col4{grid-column:span 4;}
+@media(max-width:860px){.col8,.col6,.col5,.col7,.col4{grid-column:span 12;}}
+/* courbe */
+svg{display:block;width:100%;overflow:visible;}
+.axis{fill:var(--mut);font-size:11px;}
+/* donut légende */
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:13px;}
+.legend li{display:flex;align-items:center;gap:8px;padding:3px 0;}
+.legend .dot{width:10px;height:10px;border-radius:3px;flex:none;}
+.legend .c{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mut);}
+.donutwrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap;}
+/* barres (pays / tops) */
+.bars{display:flex;flex-direction:column;gap:9px;}
+.bar{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;}
+.bar .lab{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar .lab.mono{font-family:'Cascadia Code',Consolas,monospace;font-size:12px;}
+.bar .track{grid-column:1/3;height:7px;border-radius:4px;background:var(--card2);overflow:hidden;}
+.bar .fill{height:100%;border-radius:4px;background:var(--accent);}
+.bar .cnt{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px;}
+.rank{color:var(--mut);width:16px;display:inline-block;text-align:right;}
+/* jauge */
+.gauge{text-align:center;padding:4px 0 2px;}
+.gauge .big{font-size:40px;font-weight:800;letter-spacing:-1px;}
+.gauge .cap{color:var(--mut);font-size:12px;margin-top:4px;line-height:1.4;}
+/* toggles */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin-left:auto;}
+.seg button{background:transparent;border:0;color:var(--mut);padding:4px 11px;cursor:pointer;font-size:12px;}
+.seg button.on{background:var(--accent);color:#06101f;font-weight:600;}
+.phead{display:flex;align-items:center;gap:8px;margin:0 0 14px;}
+.phead h2{margin:0;}
+.empty{color:var(--mut);font-size:13px;padding:14px 0;}
+.foot{color:var(--mut);font-size:11px;margin-top:22px;text-align:center;}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Tableau de bord exécutif</h1>
+  <span class="sub">{{org}} — honeypot · synthèse direction</span>
+  <span class="spacer"></span>
+  <span class="sub" id="gen"></span>
+  <a class="btn" href="{{base}}/detail">↩ Console détaillée</a>
+  <button class="btn" onclick="load()">Rafraîchir</button>
+</header>
+
+<div class="main">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="panel col8">
+      <h2>Activité capturée dans le temps</h2>
+      <div id="timeline"></div>
+    </div>
+    <div class="panel col4">
+      <h2>Répartition du risque</h2>
+      <div class="donutwrap">
+        <div id="donut"></div>
+        <ul class="legend" id="donutLeg"></ul>
+      </div>
+    </div>
+
+    <div class="panel col5">
+      <h2>Pression sur les comptes internes</h2>
+      <div class="gauge">
+        <div class="big" id="gaugePct">—</div>
+        <div class="cap" id="gaugeCap"></div>
+      </div>
+      <div class="bars" id="internalBars" style="margin-top:14px"></div>
+    </div>
+    <div class="panel col7">
+      <h2>Origine géographique des sources</h2>
+      <div class="bars" id="countries"></div>
+    </div>
+
+    <div class="panel col6">
+      <div class="phead">
+        <h2>Identifiants les plus tentés</h2>
+        <span class="seg" id="segLogin">
+          <button data-m="all" class="on">Tous</button>
+          <button data-m="targeted">Ciblés</button>
+        </span>
+      </div>
+      <div class="bars" id="logins"></div>
+    </div>
+    <div class="panel col6">
+      <div class="phead">
+        <h2>Mots de passe les plus tentés</h2>
+        <span class="seg" id="segPwd">
+          <button data-m="all" class="on">Tous</button>
+          <button data-m="targeted">Ciblés</button>
+        </span>
+      </div>
+      <div class="bars" id="pwds"></div>
+    </div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+const BASE = {{jbase}};
+let DATA = null;
+let loginMode = 'all', pwdMode = 'all';
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmt(n){return (n==null?0:n).toLocaleString('fr-FR');}
+
+const RISK = [
+  {k:'critique',label:'Critique',color:'var(--crit)'},
+  {k:'élevé',label:'Élevé',color:'var(--orange)'},
+  {k:'moyen',label:'Moyen',color:'var(--amber)'},
+  {k:'faible',label:'Faible',color:'var(--green)'},
+];
+
+async function load(){
+  try{
+    const r = await fetch(BASE + '/api/exec', {cache:'no-store'});
+    if(!r.ok){ document.getElementById('kpis').innerHTML = '<div class="empty">Chargement impossible ('+r.status+').</div>'; return; }
+    DATA = await r.json();
+    render();
+  }catch(e){ document.getElementById('kpis').innerHTML = '<div class="empty">Erreur : '+esc(e.message)+'</div>'; }
+}
+
+function render(){
+  const d = DATA; if(!d) return;
+  document.getElementById('gen').textContent = 'au ' + new Date(d.generatedAt).toLocaleString('fr-FR');
+  renderKpis(d);
+  renderTimeline(d.timeline);
+  renderDonut(d.riskDist);
+  renderGauge(d);
+  renderCountries(d.topCountries);
+  renderLogins(); renderPwds();
+  document.getElementById('foot').textContent =
+    'Honeypot · usage défensif (déception) · domaine ' + d.orgDomain + ' · actualisation automatique toutes les 60 s';
+}
+
+function renderKpis(d){
+  const k = d.kpi;
+  const tiles = [
+    {n:k.total, l:'Tentatives capturées', s:fmt(k.uniquePasswords)+' mots de passe distincts'},
+    {n:k.targetedAttempts, l:'Tentatives visant un compte interne', s:'@'+esc(d.orgDomain), cls:k.targetedAttempts?'warn':''},
+    {n:k.uniqueTargetedUsers, l:'Agents internes ciblés (uniques)', s:fmt(k.adFound)+' confirmés dans l’AD', cls:k.uniqueTargetedUsers?'warn':''},
+    {n:k.uniqueIps, l:'Adresses IP sources'},
+    {n:k.pwnedPasswords, l:'Mots de passe déjà fuités', s:'présents dans des fuites publiques', cls:k.pwnedPasswords?'warn':''},
+    {n:k.critical, l:'Alertes critiques', s:'score ≥ 70/100', cls:k.critical?'alert':''},
+    {n:k.canaryHits, l:'Pièges déclenchés', s:'identifiants canari rejoués', cls:k.canaryHits?'alert':'good'},
+    {n:k.compromised, l:'Comptes réellement compromis', s:'mot de passe validé dans l’AD', cls:k.compromised?'alert':'good'},
+  ];
+  document.getElementById('kpis').innerHTML = tiles.map(t=>
+    '<div class="kpi '+(t.cls||'')+'"><div class="n">'+fmt(t.n)+'</div><div class="l">'+t.l+'</div>'
+    +(t.s?'<div class="s">'+t.s+'</div>':'')+'</div>').join('');
+}
+
+function renderTimeline(tl){
+  const host = document.getElementById('timeline');
+  if(!tl || !tl.length){ host.innerHTML = '<div class="empty">Aucune donnée.</div>'; return; }
+  const W=720, H=200, pad={l:34,r:12,t:12,b:26};
+  const iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  const max=Math.max(1,...tl.map(p=>p.count));
+  const n=tl.length;
+  const x=i=> n===1 ? pad.l+iw/2 : pad.l + iw*i/(n-1);
+  const y=v=> pad.t + ih*(1 - v/max);
+  const pts=tl.map((p,i)=>[x(i),y(p.count)]);
+  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=line+' L'+pts[pts.length-1][0].toFixed(1)+' '+(pad.t+ih)+' L'+pts[0][0].toFixed(1)+' '+(pad.t+ih)+' Z';
+  // repères Y (0, max/2, max)
+  let grid='';
+  for(const v of [0, Math.round(max/2), max]){
+    const yy=y(v);
+    grid+='<line x1="'+pad.l+'" y1="'+yy+'" x2="'+(W-pad.r)+'" y2="'+yy+'" stroke="var(--line)" stroke-width="1"/>'
+      +'<text class="axis" x="'+(pad.l-6)+'" y="'+(yy+3)+'" text-anchor="end">'+v+'</text>';
+  }
+  const fd=(s)=>{const[,,dd]=s.split('-');const[yy,mm]=s.split('-');return dd+'/'+mm;};
+  const labels='<text class="axis" x="'+pad.l+'" y="'+(H-8)+'">'+fd(tl[0].date)+'</text>'
+    +(n>1?'<text class="axis" x="'+(W-pad.r)+'" y="'+(H-8)+'" text-anchor="end">'+fd(tl[n-1].date)+'</text>':'');
+  const dots = n<=31 ? pts.map(p=>'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="2.5" fill="var(--accent)"/>').join('') : '';
+  host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="height:200px">'
+    +grid
+    +'<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>'
+    +'<path d="'+area+'" fill="url(#g)"/><path d="'+line+'" fill="none" stroke="var(--accent)" stroke-width="2"/>'
+    +dots+labels+'</svg>';
+}
+
+function renderDonut(rd){
+  const host=document.getElementById('donut'); const leg=document.getElementById('donutLeg');
+  const total=RISK.reduce((s,r)=>s+(rd[r.k]||0),0);
+  const R=52, C=2*Math.PI*R, cx=66, cy=66;
+  if(!total){ host.innerHTML='<svg viewBox="0 0 132 132" style="width:132px;height:132px"><circle cx="66" cy="66" r="52" fill="none" stroke="var(--card2)" stroke-width="18"/></svg>'; leg.innerHTML='<li class="empty">Aucune tentative.</li>'; return; }
+  let off=0, arcs='';
+  for(const r of RISK){
+    const v=rd[r.k]||0; if(!v) continue;
+    const len=C*v/total;
+    arcs+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="'+r.color+'" stroke-width="18"'
+      +' stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-off).toFixed(2)+'"/>';
+    off+=len;
+  }
+  host.innerHTML='<svg viewBox="0 0 132 132" style="width:132px;height:132px;transform:rotate(-90deg)">'
+    +'<circle cx="66" cy="66" r="52" fill="none" stroke="var(--card2)" stroke-width="18"/>'+arcs
+    +'</svg>';
+  leg.innerHTML=RISK.map(r=>{const v=rd[r.k]||0;const pct=total?Math.round(100*v/total):0;
+    return '<li><span class="dot" style="background:'+r.color+'"></span>'+r.label
+      +'<span class="c">'+fmt(v)+' · '+pct+'%</span></li>';}).join('');
+}
+
+function renderGauge(d){
+  const g=d.gauge; const pct = g.targeted ? Math.round(100*g.targetedLeaked/g.targeted) : 0;
+  document.getElementById('gaugePct').textContent = g.targeted ? pct+'%' : '—';
+  document.getElementById('gaugePct').style.color = pct>=50?'var(--crit)':pct>=20?'var(--amber)':'var(--green)';
+  document.getElementById('gaugeCap').innerHTML = g.targeted
+    ? 'des '+fmt(g.targeted)+' tentatives visant un compte interne s’appuient sur un<br>mot de passe déjà présent dans une fuite publique'
+    : 'aucune tentative ne vise encore un compte interne';
+  const k=d.kpi;
+  const rows=[
+    {lab:'Tentatives internes', v:k.targetedAttempts, max:k.total, color:'var(--orange)'},
+    {lab:'Agents internes ciblés', v:k.uniqueTargetedUsers, max:k.uniqueTargetedUsers||1, color:'var(--amber)'},
+    {lab:'… confirmés dans l’AD', v:k.adFound, max:k.uniqueTargetedUsers||1, color:'var(--accent)'},
+    {lab:'Comptes compromis', v:k.compromised, max:k.uniqueTargetedUsers||1, color:'var(--crit)'},
+  ];
+  document.getElementById('internalBars').innerHTML = rows.map(r=>{
+    const w=r.max?Math.max(r.v?6:0,Math.round(100*r.v/r.max)):0;
+    return '<div class="bar"><span class="lab">'+r.lab+'</span><span class="cnt">'+fmt(r.v)+'</span>'
+      +'<span class="track"><span class="fill" style="width:'+w+'%;background:'+r.color+'"></span></span></div>';
+  }).join('');
+}
+
+function barList(host, items, mono){
+  const el=document.getElementById(host);
+  if(!items || !items.length){ el.innerHTML='<div class="empty">Aucune donnée.</div>'; return; }
+  const max=Math.max(1,...items.map(i=>i.count));
+  el.innerHTML=items.map((it,idx)=>{
+    const w=Math.max(6,Math.round(100*it.count/max));
+    return '<div class="bar"><span class="lab'+(mono?' mono':'')+'"><span class="rank">'+(idx+1)+'</span> '+esc(it.value)+'</span>'
+      +'<span class="cnt">'+fmt(it.count)+'</span>'
+      +'<span class="track"><span class="fill" style="width:'+w+'%"></span></span></div>';
+  }).join('');
+}
+
+function renderCountries(c){ barList('countries', (c||[]).map(x=>({value:x.value,count:x.count})), false); }
+function renderLogins(){ barList('logins', loginMode==='all'?DATA.topLoginsAll:DATA.topLoginsTargeted, true); }
+function renderPwds(){ barList('pwds', pwdMode==='all'?DATA.topPasswordsAll:DATA.topPasswordsTargeted, true); }
+
+function wireSeg(id, set){
+  document.getElementById(id).addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
+    set(b.dataset.m);
+  });
+}
+wireSeg('segLogin', m=>{loginMode=m;renderLogins();});
+wireSeg('segPwd', m=>{pwdMode=m;renderPwds();});
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

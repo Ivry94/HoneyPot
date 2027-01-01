@@ -1,0 +1,17 @@
+{
+  "name": "honeypot-portails",
+  "version": "1.2.0",
+  "description": "Honeypot défensif : faux portails de connexion, console de résultats, réputation des adresses et détection de mots de passe fuités.",
+  "author": "Marc Chevalier <marc@fbc.fr>",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true
+}
