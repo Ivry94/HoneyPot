@@ -521,6 +521,19 @@ Avant l'étape 4 :
 Un compte n'est traité qu'une fois jusqu'au redémarrage du honeypot et du relais, même si l'appel a
 échoué : vérifiez toujours l'état réel du compte dans l'annuaire.
 
+## 8 bis. Diffuser les indicateurs (facultatif)
+
+Paramètres → **Diffusion des indicateurs** : partager les adresses IP attaquantes avec vos autres outils.
+Aucun mot de passe n'en sort jamais.
+
+- **Liste de blocage pour le pare-feu.** Activez-la, fixez un score minimal (45 = risque élevé) et un jeton.
+  Le pare-feu (Sophos…) récupère périodiquement l'URL affichée sous le champ :
+  `https://<console>/<chemin-secret>/blocklist.txt?cle=<votre-jeton>` — une IP par ligne. Sans le bon
+  jeton, l'URL renvoie 404. Ouvrez le flux du pare-feu vers la console.
+- **SIEM (syslog CEF).** Donnez l'adresse et le port du collecteur (UDP par défaut) : chaque capture part
+  en une ligne CEF. Mappez `cn1` (score), `cs2` (niveau de risque), `cs4` (compte compromis).
+- **Export pour un analyste.** Boutons « Adresses IP (CSV) » et « Indicateurs (STIX 2.1) ».
+
 ## 9. Mettre à jour, sauvegarder, désinstaller
 
 **Mettre à jour depuis la console**

@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.10.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Liste d’adresses à bloquer, récupérée par le pare-feu (Sophos) via une URL à jeton",
+      "Envoi de chaque capture à un SIEM au format CEF (syslog)",
+      "Export des indicateurs (IP attaquantes) en CSV et STIX 2.1"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.9.0",
     "date": "2027-01-01",
     "nouveautes": [

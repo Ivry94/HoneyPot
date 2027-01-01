@@ -1262,6 +1262,13 @@ const CHAMPS = {
   adBrokerToken:{ l:'Clé d’accès au relais', t:'secret' },
   adAutoDisable:{ l:'Désactiver le compte dont le mot de passe est valide', t:'bool', aide:'Action réelle sur un compte réel, sans intervention humaine. Le relais reste en simulation tant que vous ne l’avez pas levée chez lui.' },
   adAutoDisableExclude:{ l:'Comptes jamais désactivés', t:'texte', aide:'Identifiants séparés par des virgules : vos comptes d’administration et d’essai.', ph:'p.martin, admin.essai' },
+  blocklistActif:{ l:'Publier une liste d’adresses à bloquer', t:'bool', aide:'Le pare-feu (Sophos…) va la chercher par URL. Réservé aux adresses au-dessus du seuil.' },
+  blocklistSeuil:{ l:'Score minimal pour bloquer', t:'nombre', min:0, max:100, aide:'De 0 à 100. 45 = risque élevé et plus.' },
+  blocklistToken:{ l:'Jeton de la liste de blocage', t:'secret', aide:'À mettre dans l’URL que le pare-feu appelle. Sans lui, la liste n’est pas servie.' },
+  siemActif:{ l:'Envoyer chaque capture au SIEM', t:'bool', aide:'Une ligne CEF par tentative, en syslog.' },
+  siemHost:{ l:'Adresse du collecteur SIEM', t:'texte', ph:'10.0.0.50' },
+  siemPort:{ l:'Port syslog', t:'nombre', min:1, max:65535 },
+  siemProto:{ l:'Transport', t:'choix', choix:[['udp', 'UDP'], ['tcp', 'TCP']] },
   pwnedPasswords:{ l:'Mots de passe déjà fuités', t:'bool', aide:'Have I Been Pwned, gratuit. Seul un fragment d’empreinte est envoyé.' },
   geoip:{ l:'Pays et opérateur de l’adresse IP', t:'bool', aide:'ipwho.is reçoit l’adresse IP source.' },
   hibpBreaches:{ l:'Fuites où l’adresse saisie apparaît', t:'bool', aide:'Have I Been Pwned, clé payante. L’adresse de courriel saisie est envoyée.' },
@@ -1303,7 +1310,21 @@ const SECTIONS = [
       { h:'Fuites où l’adresse apparaît' }, 'hibpBreaches', 'hibpApiKey',
       { h:'Fuites de mots de passe des comptes internes', aide:'Une demande par adresse interne. Le mot de passe saisi est comparé sur place aux fuites connues du compte.' },
       'credHudson', 'credProxynova', 'credLeakcheckPublic', 'credXposed', 'credLeakcheck', 'credLeakcheckKey', 'credDehashed', 'credDehashedKey'] },
+  { id:'diffusion', titre:'Diffusion des indicateurs', intro:'Partager les adresses IP attaquantes avec vos autres outils, sans jamais sortir de mot de passe.',
+    corps:[{ h:'Liste de blocage pour le pare-feu' }, 'blocklistActif', 'blocklistSeuil', 'blocklistToken', { blocklistUrl:true },
+      { h:'SIEM (syslog CEF)' }, 'siemActif', 'siemHost', { duo:['siemPort', 'siemProto'] },
+      { h:'Export pour un analyste' }, { exportIoc:true }] },
 ];
+function blocUrlBlocage(){
+  const url = location.origin + BASE + '/blocklist.txt?cle=VOTRE_JETON';
+  return h('p', { class:'aide', style:'margin:4px 0 12px' }, 'URL à donner au pare-feu (remplacez VOTRE_JETON par le jeton saisi) : ',
+    h('code', { style:'display:block;margin-top:4px;word-break:break-all', text:url }));
+}
+function blocExportIoc(){
+  return h('div', { class:'rang', style:'gap:8px' },
+    h('a', { class:'bouton petit', href:BASE + '/api/ioc.csv', download:'honeypot-ioc.csv', text:'Adresses IP (CSV)' }),
+    h('a', { class:'bouton petit', href:BASE + '/api/ioc.stix', download:'honeypot-ioc.json', text:'Indicateurs (STIX 2.1)' }));
+}
 const P = { serveur:null, habillages:{}, ctl:{} };
 async function chargerReglages(){
   if (P.serveur && modifications().n) return;       // une saisie en cours n'est jamais écrasée
@@ -1333,14 +1354,17 @@ function controle(id){
       ecrire:(v) => { for (const r of radios) r[1].checked = r[0] === v; },
       el:radios[0][1],
     };
-    const carte = (t, i) => h('label', { class:'habillage' },
-      i, h('span', { class:'nom', text:t.nom }),
-      t.urlModele ? h('span', { class:'modele doux', text:t.urlModele }) : null,
-      t.id !== 'neutre' ? h('img', { class:'apercu', loading:'lazy', alt:'Aperçu : ' + t.nom,
-        src:BASE + '/api/habillages/apercu/' + c.habillageType + '/' + encodeURIComponent(t.id) }) : null);
+    // Habillage : vignette avec URL modèle et aperçu. Choix ordinaire (UDP/TCP…) : simple bouton radio.
+    const carte = (t, i) => (c.habillageType
+      ? h('label', { class:'habillage' },
+          i, h('span', { class:'nom', text:t.nom }),
+          t.urlModele ? h('span', { class:'modele doux', text:t.urlModele }) : null,
+          t.id !== 'neutre' ? h('img', { class:'apercu', loading:'lazy', alt:'Aperçu : ' + t.nom,
+            src:BASE + '/api/habillages/apercu/' + c.habillageType + '/' + encodeURIComponent(t.id) }) : null)
+      : h('label', {}, i, t.nom));
     return h('fieldset', { class:'champ', style:'border:0;padding:0;margin:0 0 20px;min-width:0' },
       h('legend', { class:'l', style:'padding:0;font-weight:600;margin-bottom:6px', text:c.l }),
-      h('div', { class:'choix habillages' }, radios.map(([, i, t]) => carte(t, i))));
+      h('div', { class:c.habillageType ? 'choix habillages' : 'choix' }, radios.map(([, i, t]) => carte(t, i))));
   }
   if (c.t === 'secret') {
     const i = h('input', { class:'saisie mono', type:'password', id:nom, autocomplete:'new-password', 'aria-describedby':nom + '-etat' });
@@ -1373,6 +1397,8 @@ function corpsReglages(liste){
     if (x.avis) return h('p', { class:'avis', text:x.avis });
     if (x.duo) return h('div', { class:'duo' }, corpsReglages(x.duo));
     if (x.risque) return h('div', { class:'risque' }, corpsReglages(x.risque));
+    if (x.blocklistUrl) return blocUrlBlocage();
+    if (x.exportIoc) return blocExportIoc();
     return null;
   });
 }

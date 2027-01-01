@@ -36,6 +36,7 @@ import { adresseClient, creerListe } from './lib/clientip.js';
 import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
 import { chargerHabillages, listerHabillages } from './lib/habillages.js';
+import { iocCsv, stixBundle, blocklistTexte, ligneCef, envoyerSyslog } from './lib/diffusion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -523,6 +524,16 @@ async function enrich(attempt, password) {
 
   // Tous les tests sont terminés → l'alerte e-mail part maintenant, complète.
   maybeAlert(attempt).catch((e) => console.error('[mail] alerte', e.message));
+  diffuserSiem(attempt);
+}
+
+// Envoi d'une capture au SIEM (CEF/syslog), sans bloquer ni faire échouer la capture.
+function diffuserSiem(a) {
+  const c = cfg.diffusion && cfg.diffusion.siem;
+  if (!c || !c.enabled || !c.host) return;
+  const all = store.all();
+  const risk = assessRisk(a, { domaines: domaines(), sameEmailCount: a.email ? all.filter((x) => x.email === a.email).length : 1, sameIpCount: a.ip ? all.filter((x) => x.ip === a.ip).length : 1 });
+  envoyerSyslog(c, ligneCef({ ...a, risk }, { version: VERSION, org: cfg.branding.orgName || 'Honeypot' })).catch(() => {});
 }
 
 // --- Alerte e-mail sur tentative à risque -----------------------------------
@@ -828,6 +839,10 @@ async function handleAdmin(req, res, p) {
   if (ECHECS_CONSOLE.atteint(ip)) {
     return send(res, 429, 'Trop de tentatives. Réessayez dans 15 minutes.', { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '900' });
   }
+  // Liste de blocage pour le pare-feu : jetée par URL, protégée par un jeton, jamais indexée, sans session console.
+  const sousChemin = p.slice(adminPath.length) || '/';
+  if (sousChemin === '/blocklist.txt') return serveBlocklist(req, res);
+
   const auth = resolveUser(req);
   if (!auth && req.headers.authorization) {
     ECHECS_CONSOLE.prendre(ip);
@@ -1086,6 +1101,18 @@ async function handleAdmin(req, res, p) {
     });
   }
 
+  if (sub === '/api/ioc.csv' || sub === '/api/ioc.stix') {
+    const seuil = Number((cfg.diffusion && cfg.diffusion.blocklist && cfg.diffusion.blocklist.seuil)) || 45;
+    noter('export des indicateurs', sub.endsWith('stix') ? 'STIX' : 'CSV');
+    const stix = sub.endsWith('stix');
+    const corps = stix ? stixBundle(withRisk(store.all()), { seuil, org: cfg.branding.orgName || 'Honeypot' })
+      : iocCsv(withRisk(store.all()), { seuil });
+    return send(res, 200, corps, {
+      'Content-Type': stix ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="honeypot-ioc.' + (stix ? 'json' : 'csv') + '"',
+    });
+  }
+
   // Page d'accueil par défaut de la console = VUE EXÉCUTIVE (synthèse direction).
   // La console détaillée reste accessible sous {adminPath}/detail.
   return send(res, 200, render(consoleTpl, {
@@ -1110,6 +1137,18 @@ function serveVpn(res, error) {
     'Server': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
   });
 }
+// Sert la liste de blocage si le jeton correspond ; sinon 404 (on ne révèle rien).
+function serveBlocklist(req, res) {
+  const d = cfg.diffusion && cfg.diffusion.blocklist;
+  const attendu = d && d.token;
+  const fourni = new URL(req.url, 'http://x').searchParams.get('cle') || req.headers['x-blocklist-token'] || '';
+  const ok = d && d.enabled && attendu && timingSafeEqual(fourni, String(attendu));
+  if (!ok) return send(res, 404, '', { 'Content-Type': 'text/plain; charset=utf-8' });
+  const seuil = Number(d.seuil) || 45;
+  const txt = blocklistTexte(withRisk(store.all()), { seuil, org: cfg.branding.orgName || '' });
+  return send(res, 200, txt, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+}
+
 async function handleVpn(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;

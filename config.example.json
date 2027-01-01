@@ -34,6 +34,11 @@
     "auto": false
   },
 
+  "diffusion": {
+    "blocklist": { "enabled": false, "seuil": 45, "token": "" },
+    "siem": { "enabled": false, "host": "", "port": 514, "proto": "udp" }
+  },
+
   "passwordPolicy": {
     "enabled": true,
     "minLength": 12,
