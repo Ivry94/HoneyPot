@@ -37,6 +37,9 @@ import { Debit, MapBornee } from './lib/limites.js';
 import { empreinte, estRealiste } from './lib/motdepasse.js';
 import { chargerHabillages, listerHabillages } from './lib/habillages.js';
 import { iocCsv, stixBundle, blocklistTexte, ligneCef, envoyerSyslog } from './lib/diffusion.js';
+import { carteMondeSvg } from './lib/carte.js';
+import { grouperSessions } from './lib/sessions.js';
+import { pousserCapture } from './lib/collecteur-client.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -215,6 +218,24 @@ setInterval(() => {
     if (v) journal.noter({ qui: 'automatique', action: 'mise à jour', detail: `installation demandée : ${v}` });
   } catch (e) { console.error('[maj] automatique :', e.message); }
 }, 10 * 60000).unref();
+
+// --- Flux temps réel vers la console (Server-Sent Events) ---------------------
+// Les consoles ouvertes reçoivent un petit événement à chaque capture : elles se rafraîchissent
+// aussitôt et signalent une alerte, sans attendre le prochain sondage. Aucun mot de passe n'y circule.
+const fluxClients = new Set();
+function diffuserFlux(type, a) {
+  if (!fluxClients.size) return;
+  const charge = JSON.stringify({ type, id: a && a.id, ts: a && a.ts, urgent: a ? urgent(withRisk1(a)) : false });
+  const ligne = `event: capture\ndata: ${charge}\n\n`;
+  for (const res of fluxClients) { try { res.write(ligne); } catch { /* client parti */ } }
+}
+// Risque d'une seule tentative (pour l'urgence du flux), sans recalculer toute la liste.
+function withRisk1(a) {
+  if (a.risk) return a;
+  const all = store.all();
+  return { ...a, risk: assessRisk(a, { domaines: domaines(), sameEmailCount: a.email ? all.filter((x) => x.email === a.email).length : 1, sameIpCount: a.ip ? all.filter((x) => x.ip === a.ip).length : 1 }) };
+}
+setInterval(() => { for (const res of fluxClients) { try { res.write(': ping\n\n'); } catch { /* */ } } }, 25000).unref();
 // Noms d'hôte qui servent le portail « accès distant » à la racine (sinon : /acces-distant/).
 const remoteHosts = () => (portails.remoteHosts || ['acces.' + domaines()[0]]).map((h) => h.toLowerCase());
 // Comptes jamais désactivés automatiquement (admins, comptes de test…), même si validate+autoDisable sont actifs.
@@ -302,6 +323,7 @@ function execStats(voirMotsDePasse) {
     timeline,
     riskDist,
     topCountries: topBy(list, (a) => (a.geo && a.geo.country) || null, 7),
+    carteMonde: carteMondeSvg(topBy(list, (a) => (a.geo && a.geo.country) || null, 300).map((e) => ({ country: e.value, count: e.count }))),
     topLoginsAll: topBy(list, (a) => a.username, 8),
     topLoginsTargeted: topBy(targeted, (a) => a.email, 8),
     topPasswordsAll: topMdp(list),
@@ -525,6 +547,10 @@ async function enrich(attempt, password) {
   // Tous les tests sont terminés → l'alerte e-mail part maintenant, complète.
   maybeAlert(attempt).catch((e) => console.error('[mail] alerte', e.message));
   diffuserSiem(attempt);
+  diffuserFlux('maj', attempt);
+  // Remontée au collecteur central (non bloquante, jamais de mot de passe transmis ; le client gère « désactivé »).
+  pousserCapture(cfg.collecteur, store.all().findLast((x) => x.id === attempt.id) || attempt)
+    .then((r) => { if (cfg.collecteur && cfg.collecteur.enabled && r && !r.envoye) console.warn('[collecteur]', r.raison); });
 }
 
 // Envoi d'une capture au SIEM (CEF/syslog), sans bloquer ni faire échouer la capture.
@@ -752,6 +778,7 @@ async function handleLogin(req, res, portal = 'owa', preParsed = null) {
   const file = attempt.canary ? 'canari' : 'courant';
   if (DEBIT_IP.prendre(`${file}:${ip}`) && DEBIT_TOTAL.prendre(file)) {
     store.add(attempt);
+    diffuserFlux('capture', attempt);
     // Enrichissement en tâche de fond : ne bloque pas la réponse à l'attaquant.
     enrich(attempt, password).catch((e) => console.error('enrich error', e));
     // JSON.stringify : un retour à la ligne saisi ne peut pas forger une ligne de journal.
@@ -872,6 +899,18 @@ async function handleAdmin(req, res, p) {
   // Identité de l'utilisateur courant (l'UI s'adapte au rôle)
   if (sub === '/api/me') return send(res, 200, JSON.stringify({ user: auth.user, role: auth.role, version: VERSION, depot: depot(), ...A_PROPOS }), json);
   if (sub === '/api/nouveautes') return send(res, 200, JSON.stringify({ version: VERSION, versions: NOUVEAUTES }), json);
+
+  // Flux temps réel : la console s'abonne ici (Server-Sent Events). Connexion longue, gérée à part de send().
+  if (sub === '/api/flux') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 10000\n\n');
+    fluxClients.add(res);
+    req.on('close', () => fluxClients.delete(res));
+    return;
+  }
+
+  // Sessions d'attaque : tentatives regroupées par IP et par rafale.
+  if (sub === '/api/sessions') return send(res, 200, JSON.stringify({ sessions: grouperSessions(withRisk(store.all())) }), json);
 
   // --- Vue exécutive (synthèse direction) — accessible à tout compte authentifié ---
   if (sub === '/api/exec') {

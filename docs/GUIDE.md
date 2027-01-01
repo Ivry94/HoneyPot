@@ -533,6 +533,10 @@ Aucun mot de passe n'en sort jamais.
 - **SIEM (syslog CEF).** Donnez l'adresse et le port du collecteur (UDP par défaut) : chaque capture part
   en une ligne CEF. Mappez `cn1` (score), `cs2` (niveau de risque), `cs4` (compte compromis).
 - **Export pour un analyste.** Boutons « Adresses IP (CSV) » et « Indicateurs (STIX 2.1) ».
+- **Collecteur central.** Si vous faites tourner plusieurs leurres (DMZ, réseau interne), chacun peut
+  remonter ses captures à un serveur commun qui offre une vue consolidée. Renseignez l'adresse (https),
+  le jeton partagé et le nom de ce leurre. Aucun mot de passe n'est jamais transmis. Mise en place du
+  serveur : voir `docs/COLLECTEUR.md`.
 
 ## 9. Mettre à jour, sauvegarder, désinstaller
 

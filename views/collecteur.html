@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Collecteur — vue consolidée</title>
+<style>
+  :root{
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --fond:#F1F4F3; --surface:#FFFFFF; --creux:#E9EDEC; --encre:#17252D; --doux:#53646D; --trait:#D5DCDD; --trait-fort:#8C9BA2;
+    --accent:#0B5D70; --sur-accent:#FFFFFF; --accent-fond:#E2F0F2;
+    --alerte:#C1272D; --alerte-fond:#F7E4E4; --ok:#1E7A4B;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --fond:#0E1619; --surface:#162126; --creux:#1D2B31; --encre:#E6EDEF; --doux:#9CADB4; --trait:#2B3A41; --trait-fort:#5B6E76;
+      --accent:#74C8D9; --sur-accent:#062A33; --accent-fond:#173840;
+      --alerte:#F08A8F; --alerte-fond:#3A1C1E; --ok:#6FD39C;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fond);color:var(--encre);font:15px/1.5 var(--sans);overflow-wrap:anywhere}
+  a{color:var(--accent)}
+  .entete{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--trait)}
+  .marque{font-weight:700}
+  .marque span{display:block;font-size:12px;color:var(--doux);font-weight:400}
+  .maj{margin-left:auto;font-size:12px;color:var(--doux);font-variant-numeric:tabular-nums}
+  main{max-width:1100px;margin:0 auto;padding:18px 18px 48px}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:var(--doux);margin:26px 0 12px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:var(--surface);border:1px solid var(--trait);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:13px;color:var(--doux)}
+  .kpi.alerte .n{color:var(--alerte)}
+  .grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .bloc{background:var(--surface);border:1px solid var(--trait);border-radius:10px;padding:14px 16px}
+  .bloc h3{margin:0 0 10px;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--trait);vertical-align:top}
+  th{color:var(--doux);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}
+  tbody tr:last-child td{border-bottom:0}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .et{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;border:1px solid var(--trait);color:var(--doux);background:var(--surface);white-space:nowrap}
+  .pt{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+  .pt.on{background:var(--ok)} .pt.off{background:var(--trait-fort)}
+  .danger{color:var(--alerte);font-weight:600}
+  .vide{padding:26px 12px;text-align:center;color:var(--doux)}
+  .filtre{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  select,button{min-height:38px;padding:6px 12px;border:1px solid var(--trait-fort);border-radius:8px;background:var(--surface);color:var(--encre);font:inherit;cursor:pointer}
+  .erreur{background:var(--alerte-fond);color:var(--alerte);border:1px solid var(--alerte);border-radius:10px;padding:12px 14px;margin:14px 0}
+</style>
+</head>
+<body>
+  <header class="entete">
+    <div class="marque">{{org}} — collecteur<span>Vue consolidée des tentatives (lecture seule)</span></div>
+    <div class="maj" id="maj">Chargement…</div>
+  </header>
+  <main>
+    <div id="erreur" class="erreur" hidden></div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <h2>Instances</h2>
+    <div class="bloc">
+      <table>
+        <thead><tr><th>Instance</th><th class="num">Captures</th><th>Dernière réception</th></tr></thead>
+        <tbody id="instances"></tbody>
+      </table>
+    </div>
+
+    <h2>Répartition</h2>
+    <div class="grille">
+      <div class="bloc"><h3>Par pays</h3><table><tbody id="pays"></tbody></table></div>
+      <div class="bloc"><h3>Adresses IP les plus actives</h3><table><tbody id="ips"></tbody></table></div>
+    </div>
+
+    <h2>Dernières captures (toutes instances)</h2>
+    <div class="filtre">
+      <label for="finstance">Instance :</label>
+      <select id="finstance"><option value="">Toutes</option></select>
+      <button id="rafraichir" type="button">Rafraîchir</button>
+    </div>
+    <div class="bloc">
+      <table>
+        <thead><tr><th>Reçue</th><th>Instance</th><th>IP</th><th>Identifiant</th><th>Portail</th><th>Pays</th><th>Risque</th><th>Indice</th></tr></thead>
+        <tbody id="captures"></tbody>
+      </table>
+    </div>
+  </main>
+
+<script>
+  var BASE = "{{base}}";
+  var $ = function (id) { return document.getElementById(id); };
+  function txt(s) { return s == null ? '' : String(s); }
+  function heure(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? txt(s) : d.toLocaleString('fr'); }
+  function erreur(m) { var e = $('erreur'); e.textContent = m; e.hidden = !m; }
+
+  async function jget(url) {
+    var r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!r.ok) throw new Error('réponse ' + r.status);
+    return r.json();
+  }
+
+  function kpi(n, l, alerte) {
+    return '<div class="kpi' + (alerte ? ' alerte' : '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
+  }
+  function ligneCompteur(e) {
+    return '<tr><td>' + txt(e.valeur) + '</td><td class="num">' + e.nb + '</td></tr>';
+  }
+
+  async function chargerApercu() {
+    var a = await jget(BASE + '/api/apercu');
+    $('maj').textContent = 'À jour : ' + heure(a.genereLe);
+    $('kpis').innerHTML =
+      kpi(a.total, 'Captures au total') +
+      kpi(a.instances.length, 'Instances') +
+      kpi(a.comptesCompromis, 'Comptes compromis', a.comptesCompromis > 0) +
+      kpi(a.canaris, 'Canaris rejoués', a.canaris > 0);
+
+    $('instances').innerHTML = a.instances.length ? a.instances.map(function (i) {
+      return '<tr><td><span class="pt ' + (i.enLigne ? 'on' : 'off') + '"></span>' + txt(i.nom) +
+        ' <span class="et">' + txt(i.id) + '</span></td><td class="num">' + i.total +
+        '</td><td>' + (i.derniere ? heure(i.derniere) : '<span class="et">aucune</span>') + '</td></tr>';
+    }).join('') : '<tr><td colspan="3" class="vide">Aucune instance connue.</td></tr>';
+
+    $('pays').innerHTML = a.parPays.length ? a.parPays.map(ligneCompteur).join('')
+      : '<tr><td class="vide">Aucune donnée de pays.</td></tr>';
+    $('ips').innerHTML = a.topIp.length ? a.topIp.map(ligneCompteur).join('')
+      : '<tr><td class="vide">Aucune capture.</td></tr>';
+
+    var sel = $('finstance'), choix = sel.value;
+    sel.innerHTML = '<option value="">Toutes</option>' + a.instances.map(function (i) {
+      return '<option value="' + txt(i.id) + '"' + (i.id === choix ? ' selected' : '') + '>' + txt(i.nom) + '</option>';
+    }).join('');
+  }
+
+  async function chargerCaptures() {
+    var inst = $('finstance').value;
+    var d = await jget(BASE + '/api/captures?limite=200' + (inst ? '&instance=' + encodeURIComponent(inst) : ''));
+    var rows = (d.captures || []).map(function (c) {
+      var r = c.risk || {}, geo = c.geo || {};
+      var indice = c.adValid === true ? '<span class="danger">compte compromis</span>'
+        : c.canary ? '<span class="danger">canari</span>' : '';
+      return '<tr><td>' + heure(c.recuLe || c.ts) + '</td><td><span class="et">' + txt(c.instance) + '</span></td>' +
+        '<td>' + txt(c.ip) + '</td><td>' + txt(c.username) + '</td><td>' + txt(c.portal) + '</td>' +
+        '<td>' + txt(geo.country) + '</td><td>' + txt(r.level) + (r.score != null ? ' (' + r.score + ')' : '') + '</td>' +
+        '<td>' + indice + '</td></tr>';
+    }).join('');
+    $('captures').innerHTML = rows || '<tr><td colspan="8" class="vide">Aucune capture.</td></tr>';
+  }
+
+  async function tout() {
+    try { erreur(''); await chargerApercu(); await chargerCaptures(); }
+    catch (e) { erreur('Chargement impossible : ' + e.message); }
+  }
+  $('rafraichir').addEventListener('click', tout);
+  $('finstance').addEventListener('change', chargerCaptures);
+  tout();
+  setInterval(tout, 60000);
+</script>
+</body>
+</html>

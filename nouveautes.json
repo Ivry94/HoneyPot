@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2027-01-01",
+    "nouveautes": [
+      "Carte mondiale des origines d’attaques dans la synthèse",
+      "Nouvelle vue « Sessions d’attaque » : les tentatives regroupées par IP et par rafale (force brute, pulvérisation)",
+      "Alerte en temps réel : la console réagit à chaque capture sans attendre, avec signal pour les tentatives critiques",
+      "Remontée des captures à un collecteur central (plusieurs leurres → une vue consolidée), sans jamais transmettre de mot de passe"
+    ],
+    "ameliorations": [],
+    "corrections": []
+  },
+  {
     "version": "1.10.0",
     "date": "2027-01-01",
     "nouveautes": [

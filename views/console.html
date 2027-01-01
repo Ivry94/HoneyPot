@@ -209,7 +209,8 @@ dialog::backdrop{background:rgba(10,18,22,.55)}
 .afaire time{grid-row:1;grid-column:2;font-size:13px;color:var(--doux);white-space:nowrap}
 .grille{display:grid;gap:16px;margin-top:24px}
 .grille>*{min-width:0}
-@media (min-width:900px){.grille{grid-template-columns:repeat(6,minmax(0,1fr))}.g3{grid-column:span 3}.g4{grid-column:span 4}.g2{grid-column:span 2}}
+#sCarte svg{width:100%;height:auto;display:block}
+@media (min-width:900px){.grille{grid-template-columns:repeat(6,minmax(0,1fr))}.g3{grid-column:span 3}.g4{grid-column:span 4}.g2{grid-column:span 2}.g6{grid-column:1/-1}}
 .chiffres{display:grid;grid-template-columns:minmax(0,1fr) auto}
 .chiffres dt,.chiffres dd{padding:9px 0;border-top:1px solid var(--trait)}
 .chiffres dt:first-of-type,.chiffres dt:first-of-type+dd{border-top:0}
@@ -343,6 +344,7 @@ details.table td,details.table th{padding:2px 16px 2px 0;text-align:left;font-we
       <section class="bloc g4"><h2>Tentatives par jour</h2><div class="graphe" id="sJours"></div></section>
       <section class="bloc g2"><h2>Niveaux de risque</h2><div id="sRisque"></div></section>
       <section class="bloc g3"><h2>En chiffres</h2><dl class="chiffres" id="sChiffres"></dl></section>
+      <section class="bloc g6"><h2>Carte des origines</h2><div id="sCarte"></div></section>
       <section class="bloc g3"><h2>Pays d’origine</h2><div id="sPays"></div></section>
       <section class="bloc g3" id="sIdent"></section>
       <section class="bloc g3" id="sMdp"></section>
@@ -371,6 +373,13 @@ details.table td,details.table th{padding:2px 16px 2px 0;text-align:left;font-we
     <ul class="liste" id="tListe"></ul>
     <div class="vide" id="tVide" hidden></div>
     <p class="vide" id="tPlus" hidden><button type="button" class="bouton">Afficher les suivantes</button></p>
+  </section>
+
+  <section class="vue" id="vue-sessions" hidden>
+    <h1>Sessions d’attaque</h1>
+    <p class="chapo">Les tentatives regroupées par adresse IP et par rafale : une ligne = une même source qui s’acharne. Les plus graves d’abord.</p>
+    <ul class="liste" id="seListe"></ul>
+    <div class="vide" id="seVide" hidden>Aucune session pour l’instant.</div>
   </section>
 
   <section class="vue" id="vue-canaris" hidden>
@@ -453,6 +462,7 @@ function s(tag, a, ...enfants){ const e = document.createElementNS('http://www.w
 const TRACES = {
   synthese:'M4 20V4M4 20h16M9 16v-5M13 16V8M17 16v-7',
   tentatives:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  sessions:'M12 3l8 4l-8 4l-8-4zM4 12l8 4l8-4M4 16.5l8 4l8-4',
   canaris:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
   comptes:'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6',
   parametres:'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 0 0-6 0zM5 17a3 3 0 1 0 6 0a3 3 0 0 0-6 0z',
@@ -584,6 +594,7 @@ const F = { q:'', niveau:'', portail:'', tri:'date', interne:false, fuite:false,
 const admin = () => E.moi.role === 'admin';
 const RUBRIQUES = [
   { id:'synthese', nom:'Synthèse' }, { id:'tentatives', nom:'Tentatives' },
+  { id:'sessions', nom:'Sessions' },
   { id:'canaris', nom:'Canaris', admin:true }, { id:'comptes', nom:'Comptes', admin:true, second:true },
   { id:'parametres', nom:'Paramètres', admin:true, second:true }, { id:'journal', nom:'Journal', admin:true, second:true },
   { id:'maj', nom:'Mise à jour', admin:true, second:true },
@@ -649,7 +660,7 @@ async function aller(){
     if (plus) plus.style.color = RUBRIQUES.find((r) => r.id === vue).second ? 'var(--accent)' : '';
     clearInterval(E.minuteurMaj);
     window.scrollTo(0, E.defil[vue] || 0);
-    ({ synthese:chargerCaptures, tentatives:chargerCaptures, canaris:chargerCanaris, comptes:chargerComptes,
+    ({ synthese:chargerCaptures, tentatives:chargerCaptures, sessions:chargerSessions, canaris:chargerCanaris, comptes:chargerComptes,
       parametres:chargerReglages, journal:chargerJournal, maj:suivreMaj })[vue]();
     if (E.charge) dessinerCaptures();
   }
@@ -813,6 +824,7 @@ function dessinerSynthese(){
         h('span', { class:'v', text:nb(rd[v.k] || 0) }), h('span', { class:'p', text:Math.round(100 * (rd[v.k] || 0) / total) + ' %' }))))),
     ];
   });
+  poser($('sCarte'), x.carteMonde || '', () => { const d = document.createElement('div'); d.innerHTML = x.carteMonde || ''; return d.firstChild; });
   poser($('sPays'), JSON.stringify(x.topCountries), () => classement(x.topCountries, false));
   const double = (el, titre, cle, tous, cibles, genre) => poser(el, JSON.stringify([tous, cibles, E.mode[cle]]), () => [
     h('div', { class:'tete-bloc' }, h('h2', { text:titre }),
@@ -1128,6 +1140,51 @@ async function supprimerTentative(a){
   } catch (e) { dire(e.status === 404 ? 'Cette tentative n’existe plus.' : 'Suppression impossible : ' + e.message, true); }
 }
 
+/* ---------- Sessions d'attaque ---------- */
+async function chargerSessions(){
+  try { const j = await api('/api/sessions'); E.sessions = j.sessions || []; dessinerSessions(); }
+  catch (e) { dire(e.message, true); }
+  if (!E.charge) chargerCaptures();
+}
+function dureeBreve(ms){
+  const sec = Math.round((ms || 0) / 1000);
+  if (sec < 60) return sec + ' s';
+  const m = Math.round(sec / 60);
+  if (m < 60) return m + ' min';
+  return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+}
+function dessinerSessions(){
+  if (!E.sessions) return;
+  const liste = E.sessions;
+  $('seVide').hidden = liste.length > 0;
+  majListe($('seListe'), liste, (x) => x.ip + '|' + x.debut,
+    (x) => JSON.stringify([x.nb, x.scoreMax, x.fin, x.compromis, x.canari]),
+    (x) => {
+      const grave = x.compromis || x.canari || x.niveau === 'critique';
+      const tags = [];
+      if (x.compromis) tags.push(etq('Compte compromis', 'alerte'));
+      if (x.canari) tags.push(etq('Canari rejoué', 'alerte'));
+      if (x.bruteforce) tags.push(etq('Force brute'));
+      if (x.pulverisation) tags.push(etq('Pulvérisation'));
+      const ids = (x.identifiants || []).length, mdp = x.motsDePasseDistincts || 0;
+      return h('li', { class:grave ? 'urgent' : null },
+        h('div', { class:'haut' },
+          h('b', { class:'mono', text:x.ip }),
+          h('span', { class:'et' + (grave ? ' alerte' : ''), text:'risque ' + (x.niveau || '—') })),
+        h('p', { class:'doux', style:'margin:4px 0' , text:
+          nb(x.nb) + ' tentative' + (x.nb > 1 ? 's' : '') + ' · ' + nb(ids) + ' identifiant' + (ids > 1 ? 's' : '') +
+          ' · ' + nb(mdp) + ' mot' + (mdp > 1 ? 's' : '') + ' de passe' + (x.pays ? ' · ' + x.pays : '') +
+          ' · ' + dureeBreve(x.dureeMs) }),
+        tags.length ? h('div', { class:'rang', style:'gap:6px;flex-wrap:wrap' }, tags) : null,
+        ids ? h('p', { class:'doux mono', style:'margin:4px 0;font-size:13px', text:(x.identifiants || []).slice(0, 8).join(', ') }) : null,
+        h('div', { class:'rang' },
+          h('span', { class:'doux', style:'font-size:13px',
+            text:new Date(x.debut).toLocaleString('fr-FR') + ' → ' + new Date(x.fin).toLocaleTimeString('fr-FR') }),
+          h('span', { class:'pousse' }),
+          h('button', { type:'button', class:'bouton petit', text:'Voir les tentatives', onclick:() => filtrer({ q:x.ip }) })));
+    });
+}
+
 /* ---------- Canaris ---------- */
 async function chargerCanaris(){
   try { const j = await api('/api/canaries'); E.canaris = j.canaries || []; E.suggestion = j.suggestion || {}; dessinerCanaris(); }
@@ -1269,6 +1326,10 @@ const CHAMPS = {
   siemHost:{ l:'Adresse du collecteur SIEM', t:'texte', ph:'10.0.0.50' },
   siemPort:{ l:'Port syslog', t:'nombre', min:1, max:65535 },
   siemProto:{ l:'Transport', t:'choix', choix:[['udp', 'UDP'], ['tcp', 'TCP']] },
+  collecteurActif:{ l:'Remonter les captures à un collecteur central', t:'bool', aide:'Plusieurs leurres envoient leurs captures à un serveur commun pour une vue consolidée. Aucun mot de passe n’est transmis.' },
+  collecteurUrl:{ l:'Adresse du collecteur', t:'texte', url:true, ph:'https://collecteur.interne:8100', aide:'En https (sauf localhost). Le client envoie vers cette adresse + /api/ingest.' },
+  collecteurToken:{ l:'Jeton partagé', t:'secret', aide:'Le même jeton que celui configuré sur le collecteur.' },
+  collecteurInstance:{ l:'Nom de ce leurre', t:'texte', ph:'dmz', aide:'Identifie ce leurre dans la vue consolidée (ex. dmz, interne).' },
   pwnedPasswords:{ l:'Mots de passe déjà fuités', t:'bool', aide:'Have I Been Pwned, gratuit. Seul un fragment d’empreinte est envoyé.' },
   geoip:{ l:'Pays et opérateur de l’adresse IP', t:'bool', aide:'ipwho.is reçoit l’adresse IP source.' },
   hibpBreaches:{ l:'Fuites où l’adresse saisie apparaît', t:'bool', aide:'Have I Been Pwned, clé payante. L’adresse de courriel saisie est envoyée.' },
@@ -1313,6 +1374,7 @@ const SECTIONS = [
   { id:'diffusion', titre:'Diffusion des indicateurs', intro:'Partager les adresses IP attaquantes avec vos autres outils, sans jamais sortir de mot de passe.',
     corps:[{ h:'Liste de blocage pour le pare-feu' }, 'blocklistActif', 'blocklistSeuil', 'blocklistToken', { blocklistUrl:true },
       { h:'SIEM (syslog CEF)' }, 'siemActif', 'siemHost', { duo:['siemPort', 'siemProto'] },
+      { h:'Collecteur central' }, 'collecteurActif', 'collecteurUrl', 'collecteurToken', 'collecteurInstance',
       { h:'Export pour un analyste' }, { exportIoc:true }] },
 ];
 function blocUrlBlocage(){
@@ -1606,10 +1668,37 @@ appliquerTheme(THEMES.includes(lire('hp.theme', 'auto')) ? lire('hp.theme', 'aut
   if (admin()) lireMaj();
   setInterval(() => {
     if (document.hidden) return;
-    if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else rafraichirHeures();
+    if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else if (E.vue === 'sessions') chargerSessions(); else rafraichirHeures();
   }, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (E.vue === 'synthese' || E.vue === 'tentatives')) chargerCaptures(); });
+  ouvrirFlux();
 })();
+
+// Temps réel : la console s'abonne au flux du serveur et réagit à chaque capture, sans attendre le sondage.
+let rafraichirBientot = 0;
+function ouvrirFlux(){
+  let es;
+  try { es = new EventSource(BASE + '/api/flux'); } catch { return; }
+  es.addEventListener('capture', (e) => {
+    let d = {}; try { d = JSON.parse(e.data); } catch { /* */ }
+    // Regroupe les rafales (plusieurs événements par tentative) en un seul rafraîchissement.
+    clearTimeout(rafraichirBientot);
+    rafraichirBientot = setTimeout(() => { if (E.vue === 'synthese' || E.vue === 'tentatives') chargerCaptures(); else if (E.vue === 'sessions') chargerSessions(); }, 400);
+    if (d.urgent) signalerDirect();
+  });
+}
+function signalerDirect(){
+  dire('Nouvelle alerte capturée.');
+  const t = document.title.replace(/^● /, '');
+  document.title = '● ' + t;
+  setTimeout(() => { document.title = document.title.replace(/^● /, ''); }, 5000);
+  try {                       // court signal sonore, s'il est autorisé par le navigateur
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.05;
+    o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 180);
+  } catch { /* son bloqué tant que l'utilisateur n'a pas interagi : sans gravité */ }
+}
 </script>
 </body>
 </html>

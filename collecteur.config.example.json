@@ -1,0 +1,30 @@
+{
+  "_doc": "https://github.com/Ivry94/HoneyPot/blob/main/docs/COLLECTEUR.md",
+
+  "port": 8443,
+  "host": "0.0.0.0",
+
+  "https": {
+    "enabled": true,
+    "key": "/app/certs/collecteur.key",
+    "cert": "/app/certs/collecteur.crt"
+  },
+
+  "token": "CHANGE-MOI-jeton-partage-long-et-aleatoire",
+
+  "admin": {
+    "user": "admin",
+    "password": "CHANGE-MOI-vraiment",
+    "path": "/_collecteur-A-CHANGER"
+  },
+
+  "dataDir": "",
+  "maxParInstance": 20000,
+  "maxBodyKo": 64,
+  "maxParInstanceParMinute": 600,
+
+  "instances": [
+    { "id": "dmz", "nom": "Honeypot DMZ" },
+    { "id": "interne", "nom": "Honeypot réseau interne" }
+  ]
+}
